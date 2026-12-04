@@ -2,7 +2,7 @@
 
 DriverAlert is a Java-based research prototype for real-time driver drowsiness detection. Jaskaran Bhogal and Dev Mondal are developing it for CSC311 – Advanced Programming.
 
-Stage 1 provides a live webcam preview with frontal face detection, 68-point facial landmark fitting, and separate highlighting for both eyes. The JavaFX window shows camera status, face status, landmark count, measured processing FPS, and errors. Start and Stop control the webcam, and the landmark overlay can be hidden while detection continues. Tracking requires exactly one frontal face and a valid landmark fit. Drowsiness detection, blink counting, calibration, and alerts are planned for later stages.
+DriverAlert shows a live webcam preview with frontal face detection, 68-point facial landmark fitting, and separate highlighting for each eye. Stage 2 calculates left, right, and average Eye Aspect Ratio (EAR), counts normal blinks, and reports continuous eye closure, caution, and warning states. The dashboard shows the current detection state and session counts. Tracking requires one frontal face and valid measurements from both eyes.
 
 ## Requirements
 
@@ -18,7 +18,7 @@ The Maven Wrapper installs Maven 3.9.11 on first use. The project uses JavaFX 25
 ```bash
 git clone https://github.com/jaskaranbhogal/DriverAlert.git
 cd DriverAlert
-git switch chore/project-setup
+git switch feature/drowsiness-detection
 ./scripts/download-models.sh
 ./mvnw clean verify
 ./mvnw javafx:run
@@ -26,13 +26,15 @@ git switch chore/project-setup
 
 Run these commands from the project root so the app can find `models/`. Maven `clean verify` compiles and runs automated tests without a desktop, camera, or model files. Use `./mvnw clean compile` or `./mvnw clean test` to run the individual build steps.
 
-## Verify Stage 1 with a webcam
+## Verify with a webcam
 
 1. On macOS, open **System Settings → Privacy & Security → Camera**. If prompted when first starting monitoring, grant access to the terminal or IDE that launched the app. After granting access, click **Start Monitoring** again. Relaunch the terminal or IDE if macOS asks.
 2. Launch the app and click **Start Monitoring**. Confirm that Camera shows **Connected**, the preview moves, and **Processing FPS** becomes a positive number.
 3. Face the camera in good light. Confirm that one face box appears, **Landmarks** reaches **68**, and the eye points are highlighted in amber. Clear **Show landmark overlay** and confirm the points disappear while the face box and landmark count remain.
 4. Move out of view, then have two people enter the frame. Confirm that tracking becomes unavailable and the landmark count drops to zero in both cases. Return to one visible face to confirm tracking recovers.
 5. Click **Stop Monitoring**. Confirm that the preview clears, Camera shows **Disconnected**, and the webcam indicator turns off. Start again and confirm the preview resumes. Close the window while streaming and verify the camera indicator turns off again.
+
+Follow the [Stage 2 webcam checklist](docs/testing.md#webcam-acceptance) to verify EAR, blinks, caution, warning, and tracking recovery. The default thresholds are experimental and use one second for caution and two seconds for warning.
 
 ## Troubleshooting
 
@@ -47,6 +49,9 @@ Run these commands from the project root so the app can find `models/`. Maven `c
 ## Documentation
 
 - [Implementation plan](docs/Implementation%20plan.md)
+- [EAR and detection algorithms](docs/algorithms.md)
+- [Monitoring contract for dashboard integration](docs/monitoring-contract.md)
+- [Automated checks and webcam acceptance](docs/testing.md)
 - [Model setup](models/README.md)
 - [Third-party notices](THIRD_PARTY_NOTICES.md)
 

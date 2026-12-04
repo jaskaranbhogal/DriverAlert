@@ -1,0 +1,34 @@
+# Eye Aspect Ratio and detection
+
+DriverAlert computes a dimensionless Eye Aspect Ratio (EAR) from each eye's six LBF landmark points. It uses the subject's right eye at zero-based indices 36–41 and left eye at 42–47. Each contour is ordered from one corner, across two upper lid points, to the opposite corner, then back along the lower lid.
+
+```text
+d(A, B) = hypot(A.x - B.x, A.y - B.y)
+EAR = (d(P2, P6) + d(P3, P5)) / (2 × d(P1, P4))
+average EAR = (left EAR + right EAR) / 2
+```
+
+The two lid distances generally decrease as an eye closes. Dividing by eye width makes the ratio invariant to uniform scaling, and distances are unchanged by translation. The calculator uses double precision. It rejects missing points, incorrect point counts, non-finite coordinates or results, and widths below 1e-6 coordinate units. The vision pipeline additionally requires an in-frame 68-point fit and at least one pixel of width in each eye. Both eyes must produce a valid ratio to classify the frame. A valid ratio of zero can describe a fully closed eye. [Tereza Soukupová and Jan Čech, *Real-Time Eye Blink Detection Using Facial Landmarks* (2016), §2.1](https://vision.fe.uni-lj.si/cvww2016/proceedings/papers/05.pdf)
+
+## Defaults
+
+| Setting | Default |
+| --- | --- |
+| Close threshold | Average EAR below 0.20 |
+| Reopen threshold | Average EAR at or above 0.23 |
+| Normal blink | 60–500 ms inclusive |
+| Caution | At least 1,000 ms of continuously observed closure |
+| Warning | At least 2,000 ms of continuously observed closure |
+| Maximum observation gap | 250 ms inclusive |
+
+Thresholds are experimental engineering defaults with no medical validation. Glare, glasses, lighting, pose, low frame rates, or inaccurate landmarks can alter classification. The prototype estimates observed eye closure and should be tested only while seated and stationary.
+
+## Classification and timing
+
+1. With no prior valid state, classify below the close threshold as closed and values at or above it as open. After classification, values in the hysteresis band preserve the previous valid state.
+2. Start timing at the first classified closed observation. Report `EYES_CLOSED`, `CAUTION`, or `DROWSINESS_WARNING` according to elapsed time at each subsequent closed observation. Check warning first so a valid observation can cross both boundaries in one step. Count one warning when a closure first reaches the warning state.
+3. Reopening clears the closure timer and returns to `MONITORING`. Count one blink only if the closure followed an observed open state and ended within the inclusive normal blink interval. A closed first frame may start a closure timer, and that episode is ineligible for a blink.
+4. Missing or invalid tracking cancels an unfinished blink, clears the closure timer, and publishes `TRACKING_LOST`. If a gap exceeds the configured maximum during a valid run, publish `TRACKING_LOST` on that frame. Its valid input can establish the fresh baseline and seed a new closure timer for the next observation. Duplicate or backward timestamps invalidate the affected observation and discard the previous time baseline.
+5. Compare elapsed time using monotonic capture timestamps in nanoseconds. Display closure duration in whole milliseconds. A gap or tracking failure clears current timing and keeps completed session totals. Start and Stop reset totals.
+
+The dashboard can suppress an aged measurement between frames using the same observation gap. The Stage 1 camera preview watchdog uses its own deadline. See [Monitoring contract](monitoring-contract.md) for how to read the two timeouts independently.

@@ -2,6 +2,13 @@ package com.driveralert.service;
 
 import com.driveralert.capture.FrameSource;
 import com.driveralert.capture.WebcamSource;
+import com.driveralert.detection.DrowsinessDetector;
+import com.driveralert.detection.EyeAspectRatio;
+import com.driveralert.model.DriverStatus;
+import com.driveralert.model.EyeMetrics;
+import com.driveralert.model.MonitoringResult;
+import com.driveralert.model.MonitoringSettings;
+import com.driveralert.model.Point2D;
 import com.driveralert.util.ImageConverter;
 import com.driveralert.util.ModelLoader;
 import com.driveralert.vision.FaceDetector;
@@ -26,7 +33,17 @@ public final class MonitoringService implements AutoCloseable {
 
     public record Snapshot(
             State state, String tracking, int landmarks, double fps, String error,
-            ImageConverter.Preview preview, long timestampNanos) {
+            ImageConverter.Preview preview, long timestampNanos, MonitoringResult detection) {
+
+        public Snapshot {
+            Objects.requireNonNull(detection, "Detection result is required");
+        }
+
+        public Snapshot(State state, String tracking, int landmarks, double fps, String error,
+                        ImageConverter.Preview preview, long timestampNanos) {
+            this(state, tracking, landmarks, fps, error, preview, timestampNanos,
+                    withoutDetection(state, timestampNanos, fps, MonitoringSettings.defaults()));
+        }
 
         public boolean isStale(long now) {
             long elapsed = now - timestampNanos;
@@ -37,8 +54,30 @@ public final class MonitoringService implements AutoCloseable {
             };
         }
 
-        private static Snapshot status(State state, String error) {
-            return new Snapshot(state, "Unavailable", 0, 0, error, null, System.nanoTime());
+        public boolean isDetectionStale(long now) {
+            return state == State.RUNNING && now - timestampNanos
+                    > TimeUnit.MILLISECONDS.toNanos(detection.settings().maximumObservationGapMillis());
+        }
+
+        /** Effective detection for display or an alert consumer polling the latest snapshot. */
+        public MonitoringResult detectionAt(long now) {
+            return isDetectionStale(now) ? detection.trackingLost() : detection;
+        }
+
+        private static Snapshot status(State state, String error, MonitoringSettings settings) {
+            long now = System.nanoTime();
+            return new Snapshot(state, "Unavailable", 0, 0, error, null, now,
+                    withoutDetection(state, now, 0, settings));
+        }
+
+        private static MonitoringResult withoutDetection(State state, long timestamp, double fps,
+                                                         MonitoringSettings settings) {
+            DriverStatus status = switch (state) {
+                case FAILED -> DriverStatus.ERROR;
+                case RUNNING -> DriverStatus.TRACKING_LOST;
+                default -> DriverStatus.IDLE;
+            };
+            return MonitoringResult.withoutObservation(status, timestamp, fps, settings);
         }
     }
 
@@ -48,7 +87,8 @@ public final class MonitoringService implements AutoCloseable {
     }
 
     private static final System.Logger LOG = System.getLogger(MonitoringService.class.getName());
-    private final AtomicReference<Snapshot> latest = new AtomicReference<>(Snapshot.status(State.IDLE, ""));
+    private final AtomicReference<Snapshot> latest;
+    private final MonitoringSettings settings;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(task -> {
         Thread worker = new Thread(task, "driveralert-monitoring");
         worker.setDaemon(true);
@@ -64,11 +104,19 @@ public final class MonitoringService implements AutoCloseable {
     private Thread worker;
 
     public MonitoringService(Path modelDirectory) {
+        this(modelDirectory, MonitoringSettings.defaults());
+    }
+
+    public MonitoringService(Path modelDirectory, MonitoringSettings settings) {
         Objects.requireNonNull(modelDirectory, "Model directory is required");
+        this.settings = Objects.requireNonNull(settings, "Monitoring settings are required");
+        latest = new AtomicReference<>(Snapshot.status(State.IDLE, "", settings));
         session = (stopping, publish) -> monitor(modelDirectory, stopping, publish);
     }
 
     MonitoringService(Session session) {
+        settings = MonitoringSettings.defaults();
+        latest = new AtomicReference<>(Snapshot.status(State.IDLE, "", settings));
         this.session = Objects.requireNonNull(session);
     }
 
@@ -78,7 +126,7 @@ public final class MonitoringService implements AutoCloseable {
         }
         active = true;
         stopRequested = false;
-        latest.set(Snapshot.status(State.STARTING, ""));
+        latest.set(Snapshot.status(State.STARTING, "", settings));
         executor.execute(this::runSession);
         return true;
     }
@@ -86,7 +134,7 @@ public final class MonitoringService implements AutoCloseable {
     public synchronized void stop() {
         if (active && !stopRequested) {
             stopRequested = true;
-            latest.set(Snapshot.status(State.STOPPING, ""));
+            latest.set(Snapshot.status(State.STOPPING, "", settings));
             if (worker != null) {
                 worker.interrupt();
             }
@@ -137,7 +185,7 @@ public final class MonitoringService implements AutoCloseable {
                     failure = "Monitoring was interrupted. Restart monitoring to try again.";
                 }
                 latest.set(!stopRequested && failure != null
-                        ? Snapshot.status(State.FAILED, failure) : Snapshot.status(State.IDLE, ""));
+                        ? Snapshot.status(State.FAILED, failure, settings) : Snapshot.status(State.IDLE, "", settings));
                 worker = null;
                 active = false;
             }
@@ -172,6 +220,7 @@ public final class MonitoringService implements AutoCloseable {
                 return;
             }
             source.open();
+            var detector = new DrowsinessDetector(settings);
             long fpsWindowStart = System.nanoTime();
             int framesInWindow = 0;
             double fps = 0;
@@ -215,9 +264,30 @@ public final class MonitoringService implements AutoCloseable {
                     fpsWindowStart = now;
                     framesInWindow = 0;
                 }
-                publish.accept(new Snapshot(State.RUNNING, tracking, landmarks.size(), fps, error, pixels, captured));
+                var detection = detector.observe(measureEyes(landmarks, captured), fps);
+                publish.accept(new Snapshot(State.RUNNING, tracking, landmarks.size(), fps, error, pixels,
+                        captured, detection));
             }
         }
+    }
+
+    static EyeMetrics measureEyes(List<LandmarkDetector.Landmark> landmarks, long timestamp) {
+        if (landmarks.size() != LandmarkDetector.LANDMARK_COUNT) {
+            return EyeMetrics.unavailable(timestamp);
+        }
+        return EyeAspectRatio.measure(eye(landmarks, LandmarkDetector.SECOND_EYE_START),
+                eye(landmarks, LandmarkDetector.FIRST_EYE_START), timestamp);
+    }
+
+    private static Point2D[] eye(List<LandmarkDetector.Landmark> landmarks, int start) {
+        var points = new Point2D[LandmarkDetector.EYE_POINT_COUNT];
+        for (int i = 0; i < points.length; i++) {
+            var landmark = landmarks.get(start + i);
+            if (landmark != null) {
+                points[i] = new Point2D(landmark.x(), landmark.y());
+            }
+        }
+        return points;
     }
 
     @Override
