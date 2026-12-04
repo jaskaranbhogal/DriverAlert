@@ -2,7 +2,14 @@
 
 DriverAlert is a Java-based research prototype for real-time driver drowsiness detection. Jaskaran Bhogal and Dev Mondal are developing it for CSC311 – Advanced Programming.
 
-DriverAlert shows a live webcam preview with frontal face detection, 68-point facial landmark fitting, and separate highlighting for each eye. Stage 2 calculates left, right, and average Eye Aspect Ratio (EAR), counts normal blinks, and reports continuous eye closure, caution, and warning states. The dashboard shows the current detection state and session counts. Tracking requires one frontal face and valid measurements from both eyes.
+- Live webcam preview with frontal face detection, 68-point facial landmarks, and highlighted eye landmarks.
+- Session dashboard with left, right, and average Eye Aspect Ratio (EAR), blinks, continuous eye closure, warning events, processing FPS, and session duration.
+- A rolling 45-second EAR graph with the active closure threshold and gaps when tracking is unavailable.
+- Text and color cues for tracking, caution, and prolonged eye closure, plus an optional looping warning tone.
+
+Tracking requires one frontal face and valid measurements from both eyes. **Settings** controls the landmark overlay, EAR graph visibility, audible warnings, and volume on compatible audio devices.
+
+![DriverAlert dashboard with the camera off](docs/screenshots/dashboard-idle.png)
 
 ## Requirements
 
@@ -18,36 +25,36 @@ The Maven Wrapper installs Maven 3.9.11 on first use. The project uses JavaFX 25
 ```bash
 git clone https://github.com/jaskaranbhogal/DriverAlert.git
 cd DriverAlert
-git switch feature/drowsiness-detection
 ./scripts/download-models.sh
 ./mvnw clean verify
 ./mvnw javafx:run
 ```
 
-Run these commands from the project root so the app can find `models/`. Maven `clean verify` compiles and runs automated tests without a desktop, camera, or model files. Use `./mvnw clean compile` or `./mvnw clean test` to run the individual build steps.
+To check out Stage 3 before it lands on main, run `git switch feature/dashboard` after cloning. Run the setup and Maven commands from the project root so the app can find `models/`. Maven `clean verify` compiles and runs automated tests without a desktop, camera, or model files. Use `./mvnw clean compile` or `./mvnw clean test` to run the individual build steps.
 
 ## Verify with a webcam
 
-1. On macOS, open **System Settings → Privacy & Security → Camera**. If prompted when first starting monitoring, grant access to the terminal or IDE that launched the app. After granting access, click **Start Monitoring** again. Relaunch the terminal or IDE if macOS asks.
-2. Launch the app and click **Start Monitoring**. Confirm that Camera shows **Connected**, the preview moves, and **Processing FPS** becomes a positive number.
-3. Face the camera in good light. Confirm that one face box appears, **Landmarks** reaches **68**, and the eye points are highlighted in amber. Clear **Show landmark overlay** and confirm the points disappear while the face box and landmark count remain.
+1. On macOS, open **System Settings → Privacy & Security → Camera**. If prompted when first starting monitoring, grant access to the terminal or IDE that launched the app. After granting access, click **Start** again. Relaunch the terminal or IDE if macOS asks.
+2. Launch the app and click **Start**. Confirm that Camera shows **Connected**, the preview moves, and **FPS** becomes a positive number.
+3. Face the camera in good light. Confirm that one face box appears, **Landmarks** reaches **68**, and the eye points are highlighted in amber. Open **Settings** and clear **Show landmarks** and confirm the points disappear while the face box and landmark count remain.
 4. Move out of view, then have two people enter the frame. Confirm that tracking becomes unavailable and the landmark count drops to zero in both cases. Return to one visible face to confirm tracking recovers.
-5. Click **Stop Monitoring**. Confirm that the preview clears, Camera shows **Disconnected**, and the webcam indicator turns off. Start again and confirm the preview resumes. Close the window while streaming and verify the camera indicator turns off again.
+5. Click **Stop**. Confirm that the preview clears, Camera shows **Disconnected**, and the webcam indicator turns off. Start again and confirm the preview resumes. Close the window while streaming and verify the camera indicator turns off again.
 
-Follow the [Stage 2 webcam checklist](docs/testing.md#webcam-acceptance) to verify EAR, blinks, caution, warning, and tracking recovery. The default thresholds are experimental and use one second for caution and two seconds for warning.
+Run the webcam and audio acceptance checklist on a Mac while seated and stationary. The default thresholds are experimental and use one second for caution and two seconds for warning. Cloud verification covered dashboard startup and the camera-error path. Live camera and speaker tests remain pending. [Hardware acceptance checklist](docs/dashboard.md#hardware-acceptance-on-macos)
 
 ## Troubleshooting
 
 | Symptom | Action |
 | --- | --- |
 | Missing model or SHA-256 verification failed | Run `./scripts/download-models.sh` from the project root. It verifies both downloads and replaces invalid files. |
-| Webcam cannot open | Grant Camera permission to the terminal or IDE, close other apps using the camera, or reconnect an external camera. Then click **Start Monitoring** again. |
-| Camera stream stalls | Click **Stop Monitoring**, wait for **Disconnected**, and restart. If the OS camera backend stays blocked, close and relaunch the app. |
+| Webcam cannot open | Grant Camera permission to the terminal or IDE, close other apps using the camera, or reconnect an external camera. Then click **Start** again. |
+| Camera stream stalls | Click **Stop**, wait for **Disconnected**, and restart. If the OS camera backend stays blocked, close and relaunch the app. |
 | OpenCV native libraries fail to load on macOS | Compare `uname -m` with the architecture reported by `./mvnw -v`. Install a matching JDK 25 and point `JAVA_HOME` to it. |
 | Preview works but tracking is unavailable | Face the camera in even lighting, bring your face fully into view, and check that only one person is in the frame. |
 
 ## Documentation
 
+- [Dashboard, screenshots, and Stage 3 verification](docs/dashboard.md)
 - [Implementation plan](docs/Implementation%20plan.md)
 - [EAR and detection algorithms](docs/algorithms.md)
 - [Monitoring contract for dashboard integration](docs/monitoring-contract.md)
