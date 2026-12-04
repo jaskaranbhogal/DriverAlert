@@ -42,6 +42,11 @@
             <Label fx:id="processingFps"/>
         </VBox>
     </HBox>
+    <VBox spacing="5" styleClass="metrics">
+        <Label fx:id="detectionStatus"/>
+        <Label fx:id="earValues"/>
+        <Label fx:id="detectionCounts"/>
+    </VBox>
     <CheckBox fx:id="landmarkOverlay" text="Show landmark overlay" selected="true"/>
     <Label fx:id="errorMessage" styleClass="error" wrapText="true" maxWidth="Infinity"/>
 </VBox>

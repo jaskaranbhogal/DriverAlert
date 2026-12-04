@@ -1,5 +1,6 @@
 package com.driveralert.controller;
 
+import com.driveralert.model.MonitoringResult;
 import com.driveralert.service.MonitoringService;
 import com.driveralert.service.MonitoringService.Snapshot;
 import com.driveralert.util.ImageConverter.Preview;
@@ -27,6 +28,9 @@ public final class DashboardController implements AutoCloseable {
     @FXML private Label landmarkCount;
     @FXML private Label processingFps;
     @FXML private Label errorMessage;
+    @FXML private Label detectionStatus;
+    @FXML private Label earValues;
+    @FXML private Label detectionCounts;
 
     private final MonitoringService monitoring = new MonitoringService(Path.of("models"));
     private final AnimationTimer timer = new AnimationTimer() {
@@ -37,6 +41,7 @@ public final class DashboardController implements AutoCloseable {
     };
     private Snapshot rendered;
     private boolean renderedStale;
+    private boolean renderedDetectionStale;
 
     @FXML
     private void initialize() {
@@ -63,12 +68,15 @@ public final class DashboardController implements AutoCloseable {
 
     private void refresh() {
         Snapshot snapshot = monitoring.latest();
-        boolean stale = snapshot.isStale(System.nanoTime());
-        if (snapshot == rendered && stale == renderedStale) {
+        long now = System.nanoTime();
+        boolean stale = snapshot.isStale(now);
+        boolean detectionStale = snapshot.isDetectionStale(now);
+        if (snapshot == rendered && stale == renderedStale && detectionStale == renderedDetectionStale) {
             return;
         }
         rendered = snapshot;
         renderedStale = stale;
+        renderedDetectionStale = detectionStale;
 
         cameraStatus.setText(switch (snapshot.state()) {
             case IDLE -> "Disconnected";
@@ -104,7 +112,28 @@ public final class DashboardController implements AutoCloseable {
         } : snapshot.error();
         errorMessage.setText(error);
         errorMessage.setVisible(!error.isEmpty());
+        renderDetection(snapshot.detectionAt(now));
         renderPreview(stale ? null : snapshot.preview());
+    }
+
+    private void renderDetection(MonitoringResult detection) {
+        detectionStatus.setText(switch (detection.status()) {
+            case IDLE -> "Idle";
+            case CALIBRATING -> "Calibrating";
+            case MONITORING -> "Monitoring";
+            case EYES_CLOSED -> "Eyes closed";
+            case CAUTION -> "Caution";
+            case DROWSINESS_WARNING -> "Drowsiness warning";
+            case TRACKING_LOST -> "Tracking lost";
+            case ERROR -> "Error";
+        });
+        var eyes = detection.eyeMetrics();
+        earValues.setText(eyes.trackingValid()
+                ? String.format(Locale.ROOT, "EAR   Left %.3f   Right %.3f   Average %.3f",
+                        eyes.leftEAR(), eyes.rightEAR(), eyes.averageEAR())
+                : "EAR   Left —   Right —   Average —");
+        detectionCounts.setText(String.format(Locale.ROOT, "Closure %d ms   Blinks %d   Warnings %d",
+                detection.eyeClosureMillis(), detection.blinkCount(), detection.warningCount()));
     }
 
     private void renderPreview(Preview frame) {

@@ -1,9 +1,17 @@
 package com.driveralert.service;
 
+import com.driveralert.model.DriverStatus;
+import com.driveralert.model.EyeMetrics;
+import com.driveralert.model.MonitoringResult;
+import com.driveralert.model.MonitoringSettings;
 import com.driveralert.service.MonitoringService.Snapshot;
 import com.driveralert.service.MonitoringService.State;
+import com.driveralert.vision.LandmarkDetector.Landmark;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -47,11 +55,14 @@ class MonitoringServiceTest {
                 assertTrue(service.start());
                 assertTrue(firstFrame.await(3, TimeUnit.SECONDS));
                 assertEquals(State.RUNNING, service.latest().state());
+                assertEquals(2, service.latest().detection().blinkCount());
                 assertFalse(service.start());
 
                 service.stop();
                 assertTrue(cleaningUp.await(3, TimeUnit.SECONDS));
                 assertEquals(State.STOPPING, service.latest().state());
+                assertEquals(DriverStatus.IDLE, service.latest().detection().status());
+                assertEquals(0, service.latest().detection().blinkCount());
                 assertNull(service.latest().preview());
                 assertFalse(service.start());
             } finally {
@@ -70,6 +81,8 @@ class MonitoringServiceTest {
         try (var service = new MonitoringService(directory)) {
             assertTrue(service.start());
             awaitState(service, State.FAILED);
+            assertEquals(DriverStatus.ERROR, service.latest().detection().status());
+            assertFalse(service.latest().detection().eyeMetrics().trackingValid());
             assertTrue(service.latest().error().contains("./scripts/download-models.sh"));
         }
     }
@@ -90,8 +103,63 @@ class MonitoringServiceTest {
         assertFalse(service.start());
     }
 
+    @Test
+    void expiresEarAndWarningBeforePreviewStaleness() {
+        Snapshot frame = frameAt(-100);
+        long deadline = -100 + Duration.ofMillis(250).toNanos();
+        assertEquals(DriverStatus.DROWSINESS_WARNING, frame.detectionAt(deadline).status());
+        assertFalse(frame.isStale(deadline + 1));
+        var expired = frame.detectionAt(deadline + 1);
+        assertEquals(DriverStatus.TRACKING_LOST, expired.status());
+        assertFalse(expired.eyeMetrics().trackingValid());
+        assertEquals(0, expired.eyeClosureMillis());
+        assertEquals(2, expired.blinkCount());
+        assertEquals(1, expired.warningCount());
+    }
+
+    @Test
+    void mapsLandmarkIndicesToTheSubjectsEyesAndHandlesMissingLandmarks() {
+        var points = new ArrayList<>(Collections.nCopies(68, new Landmark(0, 0)));
+        putEye(points, 36, 1);
+        putEye(points, 42, 2);
+
+        var metrics = MonitoringService.measureEyes(points, 99);
+        assertTrue(metrics.trackingValid());
+        assertEquals(0.4, metrics.leftEAR(), 1e-12);
+        assertEquals(0.2, metrics.rightEAR(), 1e-12);
+        assertEquals(99, metrics.timestampNanos());
+        assertFalse(MonitoringService.measureEyes(List.of(), 100).trackingValid());
+        points.set(42, null);
+        assertFalse(MonitoringService.measureEyes(points, 101).trackingValid());
+    }
+
+    @Test
+    void legacySnapshotConstructorSuppliesAnUnavailableDetectionResult() {
+        var frame = new Snapshot(State.RUNNING, "One face", 68, 20, "", null, 100);
+        assertEquals(DriverStatus.TRACKING_LOST, frame.detection().status());
+        assertEquals(20, frame.detection().framesPerSecond());
+    }
+
+    @Test
+    void lifecycleSnapshotsUseConfiguredSettings() {
+        var settings = new MonitoringSettings(0.22, 0.25, 60, 500, 1_000, 2_000, 200);
+        try (var service = new MonitoringService(Path.of("models"), settings)) {
+            assertEquals(settings, service.latest().detection().settings());
+        }
+    }
+
+    private static void putEye(List<Landmark> points, int index, float halfOpening) {
+        var eye = List.of(new Landmark(0, 0), new Landmark(3, halfOpening), new Landmark(7, halfOpening),
+                new Landmark(10, 0), new Landmark(7, -halfOpening), new Landmark(3, -halfOpening));
+        for (int i = 0; i < eye.size(); i++) {
+            points.set(index + i, eye.get(i));
+        }
+    }
+
     private static Snapshot frameAt(long timestamp) {
-        return new Snapshot(State.RUNNING, "One face", 68, 20, "", null, timestamp);
+        var detection = new MonitoringResult(DriverStatus.DROWSINESS_WARNING,
+                new EyeMetrics(0.1, 0.1, true, timestamp), 2_000, 2, 1, 20, MonitoringSettings.defaults());
+        return new Snapshot(State.RUNNING, "One face", 68, 20, "", null, timestamp, detection);
     }
 
     private static void awaitState(MonitoringService service, State expected) throws InterruptedException {

@@ -1,0 +1,62 @@
+# Monitoring contract for the dashboard
+
+## Service and snapshots
+
+Use `MonitoringService(Path modelDirectory)` for defaults or `MonitoringService(Path, MonitoringSettings)` for custom settings. Constructor arguments are non-null. Settings stay fixed for the lifetime of the service. Share the service instance between controls and the snapshot consumer.
+
+| API | Behavior |
+| --- | --- |
+| `start()` | Requests a fresh session. Returns `true` when accepted. Returns `false` during an active session, including cleanup, or after service shutdown. |
+| `stop()` | Requests cancellation and immediately publishes `STOPPING` with cleared statistics. Safe when idle. |
+| `latest()` | Returns the most recent immutable, non-null `Snapshot`. Poll it from the dashboard's JavaFX `AnimationTimer`. Intermediate snapshots may be skipped. |
+| `setLandmarkOverlay(boolean)` | Controls landmark drawing for subsequent frames. EAR and face detection continue with the overlay hidden. |
+| `close()` | Requests shutdown, rejects future starts, and gives the worker a bounded cleanup window. |
+
+| `Snapshot` accessor | Type and meaning |
+| --- | --- |
+| `state()` | `MonitoringService.State`. `IDLE` is disconnected, `STARTING` is initialization, `RUNNING` is streaming, `STOPPING` is cleanup, and `FAILED` is a terminal session error. |
+| `tracking()` | Non-null descriptive face/landmark tracking string. Use `detectionAt(now).status()` for detection and alert logic. |
+| `landmarks()` | Number of fitted landmarks for the frame, usually 0 or 68. |
+| `fps()` | Measured processing frames per second. Zero before the first rate sample or while inactive. |
+| `error()` | Non-null error text. Empty string when there is no current error. |
+| `preview()` | Nullable preview. Its dimensions are in pixels. `pixels()` gives a read-only BGRA buffer, four bytes per pixel with opaque alpha. |
+| `timestampNanos()` | Monotonic capture timestamp for a frame, or publication timestamp for a lifecycle snapshot. Compare only with timestamps on the same clock. Values can be negative. |
+| `isStale(long now)` | Camera/UI watchdog. True after 3 seconds in `RUNNING` or `STOPPING`, or 20 seconds in `STARTING`. |
+| `detection()` | Non-null detection result as published for that snapshot. |
+| `isDetectionStale(long now)` | True for a running snapshot older than the configured maximum observation gap. |
+| `detectionAt(long now)` | Effective result for UI and alert consumers. For expired running snapshots, returns `TRACKING_LOST` with unavailable EAR and zero current closure while preserving the original timestamp, published FPS, settings, and session totals. |
+
+The Stage 1 seven-argument `Snapshot` constructor is still available for callers and fixtures. It supplies an unavailable detection result with default settings. Use the eight-argument constructor to supply explicit detection data.
+
+```java
+var snapshot = monitoring.latest();
+long now = System.nanoTime();
+var detection = snapshot.detectionAt(now);
+var eyes = detection.eyeMetrics();
+String average = eyes.trackingValid()
+        ? String.format(java.util.Locale.ROOT, "%.3f", eyes.averageEAR())
+        : "—";
+```
+
+Use the camera state for Start/Stop controls and `isStale(now)` to hide an expired preview. Use `detectionAt(now)` for EAR, closure, and warning display. Compute the effective status even when the snapshot reference is unchanged so a blocked stream clears a displayed warning. Plot missing EAR as a gap.
+
+## Detection data
+
+`MonitoringResult` is a record. `status()`, `eyeMetrics()`, and `settings()` are non-null. `eyeClosureMillis()` is the current observed episode in whole milliseconds and zero outside active closure. `blinkCount()` and `warningCount()` are the completed session event totals. A warning event is counted when a closure reaches the warning state. `framesPerSecond()` matches the measurement in the published snapshot.
+
+`EyeMetrics` is a record with `leftEAR()`, `rightEAR()`, `averageEAR()`, `trackingValid()`, and `timestampNanos()`. The average is computed from the two dimensionless ratios. Left and right refer to the subject. All three ratios are finite and nonnegative when valid, or `Double.NaN` when unavailable. Use `trackingValid()` before displaying or plotting EAR. The timestamp identifies the originating frame even when its measurements are unavailable. For lifecycle snapshots it identifies when the snapshot was made.
+
+| `DriverStatus` | Meaning |
+| --- | --- |
+| `IDLE` | Capture is idle, starting, or stopping. Session counters and closure are zero. |
+| `CALIBRATING` | Reserved for a later stage. |
+| `MONITORING` | Valid tracking with eyes classified open. |
+| `EYES_CLOSED` | Valid tracking with closed eyes and closure below caution duration. |
+| `CAUTION` | Observed closure at or above caution duration and below warning duration. |
+| `DROWSINESS_WARNING` | Observed closure at or above warning duration. |
+| `TRACKING_LOST` | No usable current tracking, including invalid timestamps, observation gaps, or expired frames. |
+| `ERROR` | Monitoring failed. Use `Snapshot.error()` for the reason. |
+
+`MonitoringSettings.defaults()` returns the prototype settings. The settings record exposes `closureThreshold()`, `reopeningThreshold()`, `minimumBlinkMillis()`, `maximumBlinkMillis()`, `cautionMillis()`, `warningMillis()`, and `maximumObservationGapMillis()`. Thresholds are positive finite ratios. Durations must be positive and fit in nanoseconds, with minimum blink ≤ maximum blink < caution < warning. See [Algorithms](algorithms.md) for the values.
+
+For a future alert consumer, enter the audible warning on transition to effective `DROWSINESS_WARNING`. Stop it as soon as effective status leaves that state. `warningCount()` increments once per closure and may jump between polls since snapshots are coalesced. A fresh session resets both counters, including after a failure. Tests or mock dashboards can construct immutable results with the public records and use `MonitoringResult.withoutObservation(...)` to create idle, error, or tracking-unavailable fixtures.
