@@ -1,0 +1,6 @@
+/target/
+/models/*
+!/models/README.md
+/.idea/
+*.iml
+.DS_Store
