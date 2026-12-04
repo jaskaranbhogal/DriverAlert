@@ -1,0 +1,68 @@
+.root {
+    -fx-font-family: "System";
+    -fx-font-size: 14px;
+    -fx-background-color: #15191f;
+    -fx-accent: #59e0a7;
+    -fx-focus-color: #59e0a7;
+    -fx-faint-focus-color: #59e0a733;
+}
+
+.label, .check-box {
+    -fx-text-fill: #e5ecf1;
+}
+
+.app-title {
+    -fx-font-size: 28px;
+    -fx-font-weight: bold;
+}
+
+.muted {
+    -fx-text-fill: #acb9c7;
+}
+
+.preview {
+    -fx-background-color: #0c1015;
+    -fx-border-color: #303a46;
+}
+
+.metrics {
+    -fx-padding: 12px 14px;
+    -fx-background-color: #202731;
+    -fx-background-radius: 6px;
+}
+
+.button {
+    -fx-padding: 8px 13px;
+    -fx-background-color: #303a46;
+    -fx-text-fill: #e5ecf1;
+    -fx-border-radius: 4px;
+    -fx-border-color: transparent;
+}
+
+.button:hover {
+    -fx-background-color: #3c4857;
+}
+
+.button.primary {
+    -fx-background-color: #59e0a7;
+    -fx-text-fill: #10241c;
+}
+
+.button.primary:hover {
+    -fx-background-color: #83ecc0;
+}
+
+.button:focused {
+    -fx-border-color: #e5ecf1;
+}
+
+.check-box:focused .box {
+    -fx-border-color: #59e0a7;
+}
+
+.error {
+    -fx-padding: 8px 12px;
+    -fx-background-color: #40242a;
+    -fx-background-radius: 4px;
+    -fx-text-fill: #ffd6dd;
+}
