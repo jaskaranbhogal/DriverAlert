@@ -1,0 +1,76 @@
+# Stage 3 dashboard
+
+DriverAlert presents the webcam and tracking information beside eight session metrics and a 45-second EAR graph. The driver status panel uses text and color. Green indicates that no prolonged closure was detected, amber calls out caution, red indicates a prolonged closure warning or a monitoring error, and gray covers idle and unavailable tracking. Warnings leave the webcam preview visible while frames are available.
+
+## Dashboard and settings
+
+The header shows the driver and camera states, with Start, Stop, and Settings controls. The preview preserves the webcam image's aspect ratio. The window opens at 1100 × 670 and supports a compact layout down to 850 × 620. `fxml/dashboard.fxml` defines the controls and card layout. `css/styles.css` defines the surface, text, focus, and status treatments, including compact spacing.
+
+Settings take effect during the current session. They are kept in memory for the lifetime of the window.
+
+| Control | Effect |
+| --- | --- |
+| Show landmarks | Toggles the existing frame overlay. The face box and tracking remain active. |
+| Show EAR graph | Hides or shows the graph. Recent history continues to accumulate while the graph is hidden. |
+| Audible warnings | Mutes or unmutes the tone. Visual warnings and warning counts still follow detection. |
+| Alarm volume | Adjusts gain on compatible Java Sound mixers. Zero is silent. If the opened mixer has fixed volume, the slider is disabled and the mute control remains available. |
+
+![Idle dashboard in the cloud](screenshots/dashboard-idle.png)
+
+![Camera error with settings open at the compact window size](screenshots/dashboard-camera-error.png)
+
+![Warning and chart rendering from synthetic test snapshots](screenshots/dashboard-warning-fixture.png)
+
+The warning image is an isolated UI fixture with synthetic metrics and no video. The idle and camera-error images come from the running application.
+
+## Snapshot integration and chart
+
+`DashboardController` polls one `MonitoringService` with an `AnimationTimer` on the JavaFX Application Thread. It reads `snapshot.detectionAt(now)` and the camera watchdog even when the published snapshot has not changed. An expired detection clears the displayed EAR and closure and stops the alarm. Completed event counts remain visible while the session runs, including during tracking loss. Stopping or failing clears the active metrics and chart. Duration starts when the service accepts Start and uses a monotonic clock. Processing FPS comes from the service's measurement.
+
+`EarHistory` keeps up to 451 timestamped samples from the last 45 seconds, at most one per 100 ms. It ignores repeated timestamps and records segment breaks at observed tracking loss, at staleness, and after capture-time gaps longer than the configured observation limit. Because the service coalesces frames, a gap that occurs entirely between UI polls may be unobservable. `EarChart` redraws a Canvas at up to 10 Hz and on resize. It uses the published closure threshold and omits the connecting stroke across a segment break.
+
+The monitoring worker continues to own webcam capture and OpenCV objects. JavaFX reads immutable snapshots and reuses its writable image buffer when the frame dimensions match. There is no additional camera pipeline or recording.
+
+## Audible warning
+
+`AlertService` uses a single Java Sound clip. On an effective `DROWSINESS_WARNING`, the worker starts looping an original two-note pulse with a pause. Other detection states, mute, zero volume, Stop, and application close clear the playback request. Repeated frames do not restart a playing clip. On a compatible mixer, volume changes apply to the existing clip.
+
+The audio worker coalesces requests and performs device calls off the JavaFX and monitoring threads. It opens the device on the first enabled warning. If opening fails, it releases any partial resources and keeps audio unavailable for that application run. The settings panel reports the limitation when opened. Application close stops the dashboard timer, closes the alert worker and clip, and requests the monitoring service's existing camera cleanup.
+
+The tone is synthesized in Java as 16-bit PCM. No external sound file or third-party audio license is required.
+
+## Verification
+
+Run from the repository root with JDK 25:
+
+```bash
+./mvnw clean compile
+./mvnw clean test
+./mvnw -B clean verify
+./mvnw -o -B clean verify
+```
+
+The offline command uses the cached dependencies. The baseline at `bfc4aa3` passed 60 tests. Stage 3 adds 28 headless tests for state presentation, session resets, EAR history, stale readings, and alarm transitions using fake playback. The final suite passed all 88 tests with zero failures, errors, or skips, including offline verification.
+
+In the cloud, `./mvnw javafx:run` opened the app on a virtual X display. The UI smoke check exercised the inactive screen, minimum-size layout, settings toggles and slider, camera startup failure, restart and stop, and close. An isolated fixture checked metric rendering, the red warning, and stale clearing on a repeated snapshot. The real startup loaded both verified models and reached the expected webcam-open error. No physical camera or actual speaker output was available for acceptance testing.
+
+## Hardware acceptance on macOS
+
+Run these commands on the Mac used for hardware testing:
+
+```bash
+./scripts/download-models.sh
+./mvnw -B clean verify
+./mvnw javafx:run
+```
+
+Perform every physical check while seated and stationary. Grant camera access to the terminal or IDE if macOS requests it.
+
+1. Start monitoring. Check aspect ratio, face box, eye landmarks, live EAR and FPS, and a moving graph. Toggle landmarks and the graph and confirm tracking and session totals continue.
+2. Blink normally. Check the blink count and confirm that brief closure stays silent. With an observer, test a sustained closure for amber caution, then a red warning with repeated audio and one additional warning event.
+3. While warning, mute and unmute, and vary volume on a compatible mixer. Verify that sound stops on reopening, leaving frame, stopping monitoring, and closing the window. The warning should stay visible when sound is muted.
+4. Restart monitoring and check that counts, duration, and graph restart. Close the app while monitoring and confirm the camera indicator turns off. [Detection acceptance details](testing.md#webcam-acceptance)
+
+## Calibration integration
+
+The dashboard displays `CALIBRATING` if the monitoring contract publishes it. The current service uses fixed settings for its lifetime, so the dashboard exposes presentation controls only. For personalized calibration or sensitivity, the monitoring layer needs to supply the calibrated thresholds and durations in its published settings, and a supported lifecycle for applying any operator changes. The chart already reads the active closure threshold from each result. Recorded input can be added once the monitoring layer exposes source selection. Coordinate the Settings and status changes in the dashboard controller and FXML when those APIs are available.

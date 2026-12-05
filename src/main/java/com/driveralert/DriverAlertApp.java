@@ -13,12 +13,12 @@ public final class DriverAlertApp extends Application {
     @Override
     public void start(Stage stage) throws IOException {
         var loader = new FXMLLoader(getClass().getResource("/fxml/dashboard.fxml"));
-        var scene = new Scene(loader.load(), 920, 710);
+        var scene = new Scene(loader.load(), 1100, 670);
         dashboard = loader.getController();
         scene.getStylesheets().add(getClass().getResource("/css/styles.css").toExternalForm());
         stage.setTitle("DriverAlert");
-        stage.setMinWidth(640);
-        stage.setMinHeight(520);
+        stage.setMinWidth(850);
+        stage.setMinHeight(620);
         stage.setScene(scene);
         stage.show();
     }
