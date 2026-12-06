@@ -11,8 +11,8 @@ class YawnDetectorTest {
 
     @Test
     void briefOpeningAndDeadBandDoNotCount() {
-        assertEquals(Status.NORMAL, sample(0, .45).status());
-        assertEquals(Status.MOUTH_OPEN, sample(100, .50).status());
+        assertEquals(Status.NORMAL, sample(0, .44).status());
+        assertEquals(Status.MOUTH_OPEN, sample(100, .45).status());
         assertEquals(250, sample(350, .40).openingMillis());
         var closed = sample(500, .35);
         assertEquals(Status.NORMAL, closed.status());

@@ -227,15 +227,33 @@
     -fx-background-color: #15191f;
 }
 
-.preferences .text-field, .preferences .choice-box, .preferences .context-menu {
+.preferences .text-field, .choice-box {
     -fx-background-color: #1b2a3a;
     -fx-background-radius: 5;
     -fx-border-color: #3a5167;
     -fx-border-radius: 5;
     -fx-text-fill: #e8f2fa;
 }
-.preferences .text-field:focused, .preferences .choice-box:focused {
+.preferences .text-field:focused, .choice-box:focused {
     -fx-border-color: #8ee7f9;
+}
+
+.choice-box > .open-button > .arrow {
+    -fx-background-color: #a7b9cb;
+}
+
+.context-menu {
+    -fx-background-color: #3a5167, #1b2a3a;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 6, 5;
+    -fx-padding: 4;
+    -fx-selection-bar: #63ddf4;
+    -fx-mark-color: #e8f2fa;
+    -fx-focused-mark-color: #102235;
+}
+
+.context-menu .menu-item:focused > .label {
+    -fx-text-fill: #102235;
 }
 
 .monitoring-viewport, .monitoring-viewport > .viewport,

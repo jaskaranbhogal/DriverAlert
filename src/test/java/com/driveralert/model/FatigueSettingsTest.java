@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class FatigueSettingsTest {
     @Test
     void documentedDefaults() {
-        assertEquals(new FatigueSettings(.50, .35, 1500, 60_000, 10_000, .70), FatigueSettings.defaults());
+        assertEquals(new FatigueSettings(.45, .35, 1500, 60_000, 10_000, .70), FatigueSettings.defaults());
     }
 
     @Test

@@ -23,6 +23,6 @@ public record FatigueSettings(double mouthOpenThreshold, double mouthCloseThresh
     }
 
     public static FatigueSettings defaults() {
-        return new FatigueSettings(0.50, 0.35, 1_500, 60_000, 10_000, 0.70);
+        return new FatigueSettings(0.45, 0.35, 1_500, 60_000, 10_000, 0.70);
     }
 }

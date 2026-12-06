@@ -29,7 +29,7 @@ A missing mouth point, a non-finite coordinate or distance, width below 1e-6 coo
 | Mouth open | Hysteresis retains an active opening until the closing threshold. The detector measures elapsed reliable time since opening began. |
 | Possible yawn | One event is confirmed on a reliably observed open sample at or beyond the minimum duration. A reliably observed closure is required before another confirmation, including after loss of tracking. |
 
-Defaults are MAR 0.50 for opening, 0.35 for closure, and 1,500 ms for confirmation. These thresholds need experimental evaluation. A reliable closing sample completes an opening and supplies the completed duration. Interrupted openings can contribute their observed portion to the longest duration. Confirmed counts survive interruption. Talking, laughing, pose, facial hair, and landmark errors can produce or hide similar geometry.
+Defaults are MAR 0.45 for opening, 0.35 for closure, and 1,500 ms for confirmation. These thresholds need experimental evaluation. A reliable closing sample completes an opening and supplies the completed duration. Interrupted openings can contribute their observed portion to the longest duration. Confirmed counts survive interruption. Talking, laughing, pose, facial hair, and landmark errors can produce or hide similar geometry.
 
 ## Blink and closure statistics
 
