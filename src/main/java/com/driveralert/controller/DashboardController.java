@@ -1,6 +1,12 @@
 package com.driveralert.controller;
 
+import com.driveralert.capture.InputSource;
+import com.driveralert.detection.CalibrationService;
+import com.driveralert.model.DetectionProfile;
+import com.driveralert.model.DetectionProfile.Mode;
 import com.driveralert.model.DriverStatus;
+import com.driveralert.model.SessionSummary;
+import com.driveralert.ui.SessionSummaryDialog;
 import com.driveralert.model.MonitoringResult;
 import com.driveralert.service.AlertService;
 import com.driveralert.service.AlertService.AudioStatus;
@@ -21,6 +27,11 @@ import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ChoiceBox;
+import javafx.scene.control.ProgressBar;
+import javafx.scene.control.TextField;
+import javafx.stage.FileChooser;
+import javafx.util.StringConverter;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
 import javafx.scene.control.ToggleButton;
@@ -67,6 +78,32 @@ public final class DashboardController implements AutoCloseable {
     @FXML private Pane graphPanel;
     @FXML private EarChart earChart;
     @FXML private Label closureThreshold;
+
+    @FXML private Button webcamButton;
+    @FXML private Button videoButton;
+    @FXML private Button calibrateButton;
+    @FXML private Button cancelCalibration;
+    @FXML private Button summaryButton;
+    @FXML private Button applyDetection;
+    @FXML private Button resetDetection;
+    @FXML private Label sourceChip;
+    @FXML private Label previewSource;
+    @FXML private Label inputName;
+    @FXML private Label activeThresholds;
+    @FXML private Label calibrationMessage;
+    @FXML private Label sensitivityValue;
+    @FXML private Label settingsMessage;
+    @FXML private ProgressBar calibrationBar;
+    @FXML private ChoiceBox<Mode> thresholdMode;
+    @FXML private TextField manualClose;
+    @FXML private TextField manualReopen;
+    @FXML private TextField cautionDuration;
+    @FXML private TextField warningDuration;
+    @FXML private Slider sensitivity;
+
+    private DetectionProfile displayedProfile;
+    private DetectionProfile savedCalibration;
+    private SessionSummary displayedSummary;
 
     private final MonitoringService monitoring = new MonitoringService(Path.of("models"));
     private final AlertService alerts = new AlertService();
@@ -120,6 +157,22 @@ public final class DashboardController implements AutoCloseable {
             updateAlert();
         });
         volumeValue.setText(Math.round(volume.getValue()) + "%");
+        thresholdMode.getItems().setAll(Mode.values());
+        thresholdMode.setConverter(new StringConverter<>() {
+            @Override public String toString(Mode mode) {
+                return mode == null ? "" : modeLabel(mode);
+            }
+
+            @Override public Mode fromString(String name) {
+                throw new UnsupportedOperationException("Threshold mode is selected from the list.");
+            }
+        });
+        thresholdMode.valueProperty().addListener((observable, previous, mode) -> {
+            manualClose.setDisable(mode != Mode.MANUAL);
+            manualReopen.setDisable(mode != Mode.MANUAL);
+        });
+        sensitivity.valueProperty().addListener((observable, previous, value) ->
+                sensitivityValue.setText(String.format(Locale.ROOT, "Sensitivity %+d%%", Math.round(value.doubleValue()))));
         refresh();
         timer.start();
     }
@@ -141,6 +194,95 @@ public final class DashboardController implements AutoCloseable {
         refresh();
     }
 
+    @FXML
+    private void chooseWebcam() {
+        monitoring.selectSource(InputSource.webcam());
+        refresh();
+    }
+
+    @FXML
+    private void chooseVideo() {
+        var chooser = new FileChooser();
+        chooser.setTitle("Open recorded video");
+        chooser.getExtensionFilters().setAll(
+                new FileChooser.ExtensionFilter("Video files", "*.mp4", "*.mov", "*.mkv", "*.avi", "*.webm", "*.m4v"),
+                new FileChooser.ExtensionFilter("All files", "*.*"));
+        var chosen = chooser.showOpenDialog(dashboard.getScene().getWindow());
+        if (chosen != null) {
+            monitoring.selectSource(InputSource.video(chosen.toPath()));
+            refresh();
+        }
+    }
+
+    @FXML
+    private void calibrate() {
+        monitoring.calibrate();
+        refresh();
+    }
+
+    @FXML
+    private void cancelCalibration() {
+        monitoring.cancelCalibration();
+        refresh();
+    }
+
+    @FXML
+    private void applyDetectionSettings() {
+        try {
+            var mode = thresholdMode.getValue();
+            var profile = mode == Mode.CALIBRATED && savedCalibration != null
+                    ? savedCalibration : monitoring.latest().profile();
+            boolean manual = mode == Mode.MANUAL;
+            monitoring.configure(profile.edited(mode, manual ? Double.parseDouble(manualClose.getText().trim()) : 0,
+                    manual ? Double.parseDouble(manualReopen.getText().trim()) : 0,
+                    (int) Math.round(sensitivity.getValue()), Long.parseLong(cautionDuration.getText().trim()),
+                    Long.parseLong(warningDuration.getText().trim())));
+            settingsMessage.setText("Detection settings applied.");
+            refresh();
+        } catch (NumberFormatException e) {
+            settingsMessage.setText("Enter numerical EAR values and whole millisecond durations.");
+        } catch (IllegalArgumentException e) {
+            settingsMessage.setText(e.getMessage());
+        }
+        settingsMessage.setVisible(true);
+    }
+
+    @FXML
+    private void resetDetectionSettings() {
+        var defaults = DetectionProfile.defaults();
+        savedCalibration = null;
+        monitoring.configure(defaults);
+        loadDetectionSettings(defaults);
+        settingsMessage.setText("Detection defaults restored.");
+        settingsMessage.setVisible(true);
+        refresh();
+    }
+
+    @FXML
+    private void showSummary() {
+        var summary = monitoring.completedSummary();
+        if (summary != null) {
+            SessionSummaryDialog.show(dashboard.getScene().getWindow(), summary);
+        }
+    }
+
+    private void loadDetectionSettings(DetectionProfile profile) {
+        thresholdMode.setValue(profile.mode());
+        manualClose.setText(Double.toString(profile.base().closureThreshold()));
+        manualReopen.setText(Double.toString(profile.base().reopeningThreshold()));
+        cautionDuration.setText(Long.toString(profile.base().cautionMillis()));
+        warningDuration.setText(Long.toString(profile.base().warningMillis()));
+        sensitivity.setValue(profile.sensitivityPercent());
+    }
+
+    private static String modeLabel(Mode mode) {
+        return switch (mode) {
+            case DEFAULT -> "Default";
+            case CALIBRATED -> "Automatic (calibrated)";
+            case MANUAL -> "Manual";
+        };
+    }
+
     private void refresh() {
         render(monitoring.latest(), System.nanoTime());
     }
@@ -151,6 +293,11 @@ public final class DashboardController implements AutoCloseable {
         boolean running = snapshot.state() == State.RUNNING;
         if (snapshot != rendered || stale != renderedStale || detectionStale != renderedDetectionStale) {
             MonitoringResult detection = DashboardReadings.effectiveDetection(snapshot, now);
+            if (rendered != null && Double.compare(snapshot.detection().settings().closureThreshold(),
+                    rendered.detection().settings().closureThreshold()) != 0) {
+                history.clear();
+                chartUpdatedAt = null;
+            }
             if (running) {
                 history.observe(detection.eyeMetrics(), detection.settings().maximumObservationGapMillis());
             } else if (rendered == null || snapshot.state() != rendered.state()) {
@@ -170,11 +317,20 @@ public final class DashboardController implements AutoCloseable {
         }
 
         if (chartUpdatedAt == null || running && now - chartUpdatedAt >= CHART_INTERVAL) {
-            history.expire(now);
+            long chartTime = running && snapshot.source().isVideo()
+                    ? snapshot.detection().eyeMetrics().timestampNanos() : now;
+            history.expire(chartTime);
             if (showGraph.isSelected()) {
-                earChart.update(history, now, snapshot.detection().settings().closureThreshold());
+                earChart.update(history, chartTime, snapshot.detection().settings().closureThreshold());
             }
             chartUpdatedAt = now;
+        }
+        var summary = monitoring.completedSummary();
+        summaryButton.setDisable(summary == null);
+        if (summary != null && summary != displayedSummary
+                && (snapshot.state() == State.IDLE || snapshot.state() == State.COMPLETED)) {
+            displayedSummary = summary;
+            showSummary();
         }
         if (alerts.audioStatus() != audioStatus) {
             audioStatus = alerts.audioStatus();
@@ -187,14 +343,17 @@ public final class DashboardController implements AutoCloseable {
         boolean running = state == State.RUNNING;
         boolean live = running && !stale && !detectionStale;
 
+        boolean video = snapshot.source().isVideo();
+        renderInputControls(snapshot, running, video);
         cameraStatus.setText(switch (state) {
-            case IDLE -> "Disconnected";
+            case IDLE -> video ? "Ready" : "Disconnected";
+            case COMPLETED -> "Completed";
             case STARTING -> stale ? "Startup stalled" : "Starting";
-            case RUNNING -> stale ? "Stream stalled" : "Connected";
+            case RUNNING -> stale ? "Stream stalled" : video ? "Playing" : "Connected";
             case STOPPING -> stale ? "Release stalled" : "Stopping";
             case FAILED -> "Unavailable";
         });
-        startButton.setDisable(state != State.IDLE && state != State.FAILED);
+        startButton.setDisable(state != State.IDLE && state != State.FAILED && state != State.COMPLETED);
         stopButton.setDisable(state != State.STARTING && !running);
         faceStatus.setText(live ? snapshot.tracking() : "Tracking unavailable");
         landmarkCount.setText(live ? snapshot.landmarks() + " landmarks" : UNAVAILABLE + " landmarks");
@@ -228,20 +387,65 @@ public final class DashboardController implements AutoCloseable {
         closureThreshold.setText(String.format(Locale.ROOT, "Closure %.3f", detection.settings().closureThreshold()));
 
         String error = stale ? switch (state) {
-            case STARTING -> "Camera startup stalled. Check for a camera permission prompt or stop monitoring.";
-            case STOPPING -> "Camera release stalled. Close DriverAlert if the camera does not disconnect.";
-            default -> "The camera stopped delivering frames. Stop and restart monitoring to reconnect.";
+            case STARTING -> video ? "Video startup stalled. Stop and check the file." : "Camera startup stalled. Check for a camera permission prompt or stop monitoring.";
+            case STOPPING -> video ? "Video release stalled. Close DriverAlert if it persists." : "Camera release stalled. Close DriverAlert if the camera does not disconnect.";
+            default -> video ? "Video decoding stalled. Stop and check the file." : "The camera stopped delivering frames. Stop and restart monitoring to reconnect.";
         } : snapshot.error();
         errorMessage.setText(error);
         errorMessage.setVisible(!error.isEmpty());
         previewPlaceholder.setText(switch (state) {
-            case IDLE -> "Camera is off";
-            case STARTING -> "Opening camera…";
-            case STOPPING -> "Releasing camera…";
-            case FAILED -> "Camera unavailable";
-            case RUNNING -> "Waiting for camera frames";
+            case IDLE -> video ? "Ready to play video" : "Camera is off";
+            case COMPLETED -> "Video completed";
+            case STARTING -> video ? "Opening video…" : "Opening camera…";
+            case STOPPING -> video ? "Closing video…" : "Releasing camera…";
+            case FAILED -> video ? "Video unavailable" : "Camera unavailable";
+            case RUNNING -> video ? "Waiting for video frames" : "Waiting for camera frames";
         });
         renderPreview(stale ? null : snapshot.preview());
+    }
+
+    private void renderInputControls(Snapshot snapshot, boolean running, boolean video) {
+        boolean busy = running || snapshot.state() == State.STARTING || snapshot.state() == State.STOPPING;
+        boolean collecting = snapshot.calibration().state() == CalibrationService.State.COLLECTING;
+        webcamButton.setDisable(busy || !video);
+        videoButton.setDisable(busy);
+        calibrateButton.setDisable(!running || video || collecting);
+        calibrateButton.setText(switch (snapshot.calibration().state()) {
+            case SUCCEEDED -> "Recalibrate";
+            case FAILED, CANCELED -> "Retry calibration";
+            default -> snapshot.profile().mode() == Mode.CALIBRATED ? "Recalibrate" : "Calibrate";
+        });
+        cancelCalibration.setVisible(collecting);
+        applyDetection.setDisable(collecting || snapshot.state() == State.STOPPING);
+        resetDetection.setDisable(collecting || snapshot.state() == State.STOPPING);
+        String startText = video ? (snapshot.state() == State.COMPLETED ? "Replay" : "Play video") : "Start";
+        startButton.setText(startText);
+        startButton.setAccessibleText(video ? startText : "Start Monitoring");
+        sourceChip.setText(video ? "Video" : "Camera");
+        previewSource.setText(video ? "Recorded video" : "Webcam");
+        inputName.setText(video ? snapshot.source().path().getFileName().toString() : "Live webcam");
+
+        var profile = snapshot.profile();
+        if (!profile.equals(displayedProfile)) {
+            displayedProfile = profile;
+            if (profile.mode() == Mode.CALIBRATED) {
+                savedCalibration = profile;
+            }
+            loadDetectionSettings(profile);
+        }
+        var settings = snapshot.detection().settings();
+        String baseline = profile.mode() == Mode.CALIBRATED
+                ? String.format(Locale.ROOT, " · Baseline %.3f", profile.baselineEar()) : "";
+        activeThresholds.setText(String.format(Locale.ROOT, "%s · Close %.3f · Reopen %.3f%s",
+                modeLabel(profile.mode()), settings.closureThreshold(), settings.reopeningThreshold(), baseline));
+
+        var progress = snapshot.calibration();
+        calibrationBar.setProgress(progress.fraction());
+        calibrationBar.setVisible(collecting);
+        calibrationMessage.setText(collecting || progress.state() == CalibrationService.State.SUCCEEDED
+                || progress.state() == CalibrationService.State.FAILED
+                ? progress.message() + "  " + progress.samples() + " samples" : progress.message());
+        calibrationMessage.setVisible(!progress.message().isEmpty());
     }
 
     private void renderPreview(Preview frame) {

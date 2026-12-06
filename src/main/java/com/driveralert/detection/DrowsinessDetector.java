@@ -11,11 +11,11 @@ import java.util.concurrent.TimeUnit;
 public final class DrowsinessDetector {
     private enum Eyes { UNKNOWN, OPEN, CLOSED }
 
-    private final MonitoringSettings settings;
+    private MonitoringSettings settings;
     private final BlinkTracker blinks;
-    private final long cautionNanos;
-    private final long warningNanos;
-    private final long maximumGapNanos;
+    private long cautionNanos;
+    private long warningNanos;
+    private long maximumGapNanos;
     private Eyes eyes = Eyes.UNKNOWN;
     private boolean hasTimestamp;
     private long lastTimestamp;
@@ -24,8 +24,14 @@ public final class DrowsinessDetector {
     private int warningCount;
 
     public DrowsinessDetector(MonitoringSettings settings) {
-        this.settings = Objects.requireNonNull(settings);
         blinks = new BlinkTracker(settings);
+        updateSettings(settings);
+    }
+
+    public void updateSettings(MonitoringSettings settings) {
+        this.settings = Objects.requireNonNull(settings);
+        blinks.updateSettings(settings);
+        breakObservation();
         cautionNanos = TimeUnit.MILLISECONDS.toNanos(settings.cautionMillis());
         warningNanos = TimeUnit.MILLISECONDS.toNanos(settings.warningMillis());
         maximumGapNanos = TimeUnit.MILLISECONDS.toNanos(settings.maximumObservationGapMillis());
@@ -105,10 +111,18 @@ public final class DrowsinessDetector {
                 warningCount, fps, settings);
     }
 
-    public void reset() {
+    public MonitoringResult calibrating(EyeMetrics eyes, double fps) {
+        return result(DriverStatus.CALIBRATING, eyes, 0, fps);
+    }
+
+    public void breakObservation() {
         clearClosure();
         eyes = Eyes.UNKNOWN;
         hasTimestamp = false;
+    }
+
+    public void reset() {
+        breakObservation();
         blinks.reset();
         warningCount = 0;
     }

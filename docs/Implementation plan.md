@@ -3,7 +3,7 @@
 **Project:** DriverAlert — Real-Time Driver Drowsiness Detection Using Java and OpenCV  
 **Course:** CSC311 – Advanced Programming  
 **Contributors:** Jaskaran Bhogal and Dev Mondal  
-**Status:** Proposed implementation; this document is the technical blueprint, not a statement that the features already exist.
+**Status:** Technical blueprint with Stage 4 calibration, video, and session summaries implemented. See [Stage 4](stage-4.md) for current contracts and verification.
 
 ## 1. Objective and scope
 
@@ -17,7 +17,7 @@ The application must work offline after dependencies and pretrained models have 
 | --- | --- |
 | P0 – core | Webcam capture, face detection, 68-point landmarks, EAR, time-based eye closure detection, tracking-loss handling, JavaFX preview, status and audio warning, background processing, automated tests |
 | P1 – reliability and usability | Personalized calibration, blink counter, EAR history chart, FPS counter, settings, video file fallback, clear startup and camera errors |
-| P2 – optional | Session summary, approximate rolling eye-closure percentage, yawning and head pose experiments, CSV export |
+| P2 – optional | Approximate rolling eye-closure percentage, yawning and head pose experiments, CSV export |
 
 Finish P0 before P1; do not add P2 features at the expense of reliable core functionality. Video fallback should be prioritized once live monitoring works.
 
@@ -388,7 +388,7 @@ On macOS, grant camera access to the IDE or launching terminal under System Sett
 | 1 – Setup and proof of concept (Dec 3) | Scaffold Maven/JavaFX, model download, webcam smoke test, face and landmark example | Both developers can open webcam and see 68 landmarks; document native issues |
 | 2 – Detection and dashboard (Dec 4) | Implement EAR, timestamp-driven state machine and blink tests; develop dashboard with mock snapshots | Deterministic algorithm tests pass; dashboard renders representative states |
 | 3 – Integration (Dec 5) | Connect worker, preview, metrics, start/stop and alerts | Live monitoring, brief blink without alarm, prolonged closure alarm, reopen clears, tracking loss visible |
-| 4 – Reliability (Dec 6) | Calibration, settings, bounded chart, recorded video fallback, lifecycle and resource tests | Repeatable start/stop; stable thresholds and fallback video |
+| 4 – Reliability (Dec 6) | Calibration, settings, bounded chart, recorded video fallback, session summaries, lifecycle and resource tests | Repeatable start/stop, stable thresholds, fallback video, and completed summaries |
 | 5 – Evaluation (Dec 7) | Controlled experiments, performance checks, error fixes and documentation | Actual evaluation results recorded, limitations documented |
 | 6 – Stabilization (Dec 8) | Review and merge completed PRs, run clean clone smoke tests, freeze release | Reproducible demo-ready build tagged v1.0-demo |
 

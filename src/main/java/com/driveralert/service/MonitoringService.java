@@ -1,10 +1,17 @@
 package com.driveralert.service;
 
 import com.driveralert.capture.FrameSource;
+import com.driveralert.capture.InputSource;
+import com.driveralert.capture.VideoFileSource;
 import com.driveralert.capture.WebcamSource;
-import com.driveralert.detection.DrowsinessDetector;
+import com.driveralert.detection.CalibrationService;
+import com.driveralert.detection.CalibrationService.Progress;
 import com.driveralert.detection.EyeAspectRatio;
+import com.driveralert.model.DetectionProfile;
 import com.driveralert.model.DriverStatus;
+import com.driveralert.model.SessionSummary;
+import com.driveralert.service.SessionAnalysis.Action;
+import com.driveralert.service.SessionAnalysis.Control;
 import com.driveralert.model.EyeMetrics;
 import com.driveralert.model.MonitoringResult;
 import com.driveralert.model.MonitoringSettings;
@@ -29,14 +36,24 @@ import org.bytedeco.opencv.opencv_core.Mat;
 import org.bytedeco.opencv.opencv_core.RectVector;
 
 public final class MonitoringService implements AutoCloseable {
-    public enum State { IDLE, STARTING, RUNNING, STOPPING, FAILED }
+    public enum State { IDLE, STARTING, RUNNING, STOPPING, COMPLETED, FAILED }
 
     public record Snapshot(
             State state, String tracking, int landmarks, double fps, String error,
-            ImageConverter.Preview preview, long timestampNanos, MonitoringResult detection) {
+            ImageConverter.Preview preview, long timestampNanos, MonitoringResult detection,
+            InputSource source, DetectionProfile profile, Progress calibration) {
+
+        public Snapshot(State state, String tracking, int landmarks, double fps, String error,
+                        ImageConverter.Preview preview, long timestampNanos, MonitoringResult detection) {
+            this(state, tracking, landmarks, fps, error, preview, timestampNanos, detection,
+                    InputSource.webcam(), DetectionProfile.defaults(), Progress.idle());
+        }
 
         public Snapshot {
             Objects.requireNonNull(detection, "Detection result is required");
+            Objects.requireNonNull(source, "Input source is required");
+            Objects.requireNonNull(profile, "Detection profile is required");
+            Objects.requireNonNull(calibration, "Calibration progress is required");
         }
 
         public Snapshot(State state, String tracking, int landmarks, double fps, String error,
@@ -64,10 +81,10 @@ public final class MonitoringService implements AutoCloseable {
             return isDetectionStale(now) ? detection.trackingLost() : detection;
         }
 
-        private static Snapshot status(State state, String error, MonitoringSettings settings) {
+        private static Snapshot status(State state, String error, InputSource source, DetectionProfile profile) {
             long now = System.nanoTime();
             return new Snapshot(state, "Unavailable", 0, 0, error, null, now,
-                    withoutDetection(state, now, 0, settings));
+                    withoutDetection(state, now, 0, profile.effective()), source, profile, Progress.idle());
         }
 
         private static MonitoringResult withoutDetection(State state, long timestamp, double fps,
@@ -88,7 +105,11 @@ public final class MonitoringService implements AutoCloseable {
 
     private static final System.Logger LOG = System.getLogger(MonitoringService.class.getName());
     private final AtomicReference<Snapshot> latest;
-    private final MonitoringSettings settings;
+    private Control control;
+    private InputSource source = InputSource.webcam();
+    private SessionStatistics statistics;
+    private long stopTime;
+    private volatile SessionSummary completedSummary;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(task -> {
         Thread worker = new Thread(task, "driveralert-monitoring");
         worker.setDaemon(true);
@@ -109,14 +130,14 @@ public final class MonitoringService implements AutoCloseable {
 
     public MonitoringService(Path modelDirectory, MonitoringSettings settings) {
         Objects.requireNonNull(modelDirectory, "Model directory is required");
-        this.settings = Objects.requireNonNull(settings, "Monitoring settings are required");
-        latest = new AtomicReference<>(Snapshot.status(State.IDLE, "", settings));
-        session = (stopping, publish) -> monitor(modelDirectory, stopping, publish);
+        control = new Control(new DetectionProfile(DetectionProfile.Mode.DEFAULT, settings, 0, Double.NaN), Action.APPLY);
+        latest = new AtomicReference<>(Snapshot.status(State.IDLE, "", source, control.profile()));
+        session = (stopping, ignored) -> monitor(modelDirectory, stopping);
     }
 
     MonitoringService(Session session) {
-        settings = MonitoringSettings.defaults();
-        latest = new AtomicReference<>(Snapshot.status(State.IDLE, "", settings));
+        control = new Control(DetectionProfile.defaults(), Action.APPLY);
+        latest = new AtomicReference<>(Snapshot.status(State.IDLE, "", source, control.profile()));
         this.session = Objects.requireNonNull(session);
     }
 
@@ -126,7 +147,9 @@ public final class MonitoringService implements AutoCloseable {
         }
         active = true;
         stopRequested = false;
-        latest.set(Snapshot.status(State.STARTING, "", settings));
+        control = new Control(control.profile(), Action.APPLY);
+        statistics = new SessionStatistics(source.type(), System.nanoTime(), control.profile());
+        latest.set(Snapshot.status(State.STARTING, "", source, control.profile()));
         executor.execute(this::runSession);
         return true;
     }
@@ -134,11 +157,67 @@ public final class MonitoringService implements AutoCloseable {
     public synchronized void stop() {
         if (active && !stopRequested) {
             stopRequested = true;
-            latest.set(Snapshot.status(State.STOPPING, "", settings));
+            stopTime = System.nanoTime();
+            latest.set(Snapshot.status(State.STOPPING, "", source, control.profile()));
             if (worker != null) {
                 worker.interrupt();
             }
         }
+    }
+
+    /** Source selection is accepted after the previous worker has released its source. */
+    public synchronized boolean selectSource(InputSource selected) {
+        Objects.requireNonNull(selected);
+        if (active || closed) {
+            return false;
+        }
+        source = selected;
+        latest.set(Snapshot.status(State.IDLE, "", source, control.profile()));
+        return true;
+    }
+
+    public synchronized void configure(DetectionProfile profile) {
+        if (closed || stopRequested && active) {
+            return;
+        }
+        changeControl(new Control(Objects.requireNonNull(profile), Action.APPLY), Progress.idle(),
+                DriverStatus.TRACKING_LOST);
+    }
+
+    public synchronized boolean calibrate() {
+        var snapshot = latest.get();
+        if (closed || stopRequested || source.isVideo() || snapshot.state() != State.RUNNING
+                || snapshot.calibration().state() == CalibrationService.State.COLLECTING) {
+            return false;
+        }
+        changeControl(new Control(control.profile(), Action.CALIBRATE), Progress.collecting(),
+                DriverStatus.CALIBRATING);
+        return true;
+    }
+
+    public synchronized void cancelCalibration() {
+        if (latest.get().calibration().state() == CalibrationService.State.COLLECTING) {
+            changeControl(new Control(control.profile(), Action.CANCEL), Progress.canceled(), DriverStatus.TRACKING_LOST);
+        }
+    }
+
+    private void changeControl(Control next, Progress calibration, DriverStatus status) {
+        control = next;
+        var before = latest.get();
+        if (before.state() == State.RUNNING) {
+            var previous = before.detection();
+            var detection = new MonitoringResult(status, EyeMetrics.unavailable(previous.eyeMetrics().timestampNanos()),
+                    0, previous.blinkCount(), previous.warningCount(), before.fps(), next.profile().effective());
+            latest.set(new Snapshot(before.state(), before.tracking(), before.landmarks(), before.fps(),
+                    before.error(), before.preview(), before.timestampNanos(), detection, source, next.profile(),
+                    calibration));
+        } else {
+            latest.set(Snapshot.status(before.state(), before.error(), source, next.profile()));
+        }
+    }
+
+    public SessionSummary completedSummary() {
+        return completedSummary;
     }
 
     public Snapshot latest() {
@@ -157,6 +236,21 @@ public final class MonitoringService implements AutoCloseable {
         if (!stopRequested) {
             latest.set(snapshot);
         }
+    }
+
+    private synchronized void publishFrame(SessionAnalysis analysis, EyeMetrics eyes, String tracking, int landmarks,
+                                           double fps, String error, ImageConverter.Preview pixels,
+                                           FrameSource.FrameTime timing, long published) {
+        if (stopRequested) {
+            return;
+        }
+        var reading = analysis.observe(control, eyes, fps, timing.receivedNanos());
+        if (!reading.profile().equals(control.profile())) {
+            control = new Control(reading.profile(), Action.APPLY);
+        }
+        statistics.observe(eyes, reading.detection(), published, reading.profile(), timing.reliable());
+        latest.set(new Snapshot(State.RUNNING, tracking, landmarks, fps, error, pixels, timing.receivedNanos(),
+                reading.detection(), source, reading.profile(), reading.calibration()));
     }
 
     private void runSession() {
@@ -184,16 +278,21 @@ public final class MonitoringService implements AutoCloseable {
                 if (!stopRequested && failure == null && Thread.currentThread().isInterrupted()) {
                     failure = "Monitoring was interrupted. Restart monitoring to try again.";
                 }
-                latest.set(!stopRequested && failure != null
-                        ? Snapshot.status(State.FAILED, failure, settings) : Snapshot.status(State.IDLE, "", settings));
+                boolean failed = !stopRequested && failure != null;
+                if (!failed) {
+                    completedSummary = statistics.finish(stopRequested ? stopTime : System.nanoTime());
+                }
+                State terminal = failed ? State.FAILED : source.isVideo() && !stopRequested ? State.COMPLETED : State.IDLE;
+                latest.set(Snapshot.status(terminal, failed ? failure : "", source, control.profile()));
+                statistics = null;
                 worker = null;
                 active = false;
             }
         }
     }
 
-    private void monitor(Path modelDirectory, BooleanSupplier stopping, Consumer<Snapshot> publish)
-            throws IOException {
+    private void monitor(Path modelDirectory, BooleanSupplier stopping)
+            throws IOException, InterruptedException {
         Path faceModel = ModelLoader.verify(modelDirectory, ModelLoader.Model.FACE);
         Path landmarkModel = ModelLoader.verify(modelDirectory, ModelLoader.Model.LANDMARKS);
         if (stopping.getAsBoolean()) {
@@ -202,13 +301,14 @@ public final class MonitoringService implements AutoCloseable {
         try (var faceDetector = new FaceDetector(faceModel);
              var landmarkDetector = new LandmarkDetector(landmarkModel)) {
             if (!stopping.getAsBoolean()) {
-                processFrames(new WebcamSource(), faceDetector, landmarkDetector, stopping, publish);
+                processFrames(source.isVideo() ? new VideoFileSource(source.path()) : new WebcamSource(),
+                        faceDetector, landmarkDetector, stopping);
             }
         }
     }
 
     private void processFrames(FrameSource source, FaceDetector faceDetector, LandmarkDetector landmarkDetector,
-                               BooleanSupplier stopping, Consumer<Snapshot> publish) throws IOException {
+                               BooleanSupplier stopping) throws IOException, InterruptedException {
         try (source;
              var annotator = new FrameAnnotator();
              var frame = new Mat();
@@ -220,14 +320,14 @@ public final class MonitoringService implements AutoCloseable {
                 return;
             }
             source.open();
-            var detector = new DrowsinessDetector(settings);
+            var analysis = new SessionAnalysis(latest.get().profile());
             long fpsWindowStart = System.nanoTime();
             int framesInWindow = 0;
             double fps = 0;
 
             while (!stopping.getAsBoolean()) {
-                long captured = source.read(frame);
-                if (stopping.getAsBoolean()) {
+                FrameSource.FrameTime timing = source.read(frame);
+                if (timing == null || stopping.getAsBoolean()) {
                     break;
                 }
                 String tracking = "Unavailable";
@@ -264,9 +364,12 @@ public final class MonitoringService implements AutoCloseable {
                     fpsWindowStart = now;
                     framesInWindow = 0;
                 }
-                var detection = detector.observe(measureEyes(landmarks, captured), fps);
-                publish.accept(new Snapshot(State.RUNNING, tracking, landmarks.size(), fps, error, pixels,
-                        captured, detection));
+                if (!timing.reliable() && error.isEmpty()) {
+                    error = "Video frame timing was estimated. Eye closure timing is unavailable for this frame.";
+                }
+                var eyes = timing.reliable() ? measureEyes(landmarks, timing.observationNanos())
+                        : EyeMetrics.unavailable(timing.observationNanos());
+                publishFrame(analysis, eyes, tracking, landmarks.size(), fps, error, pixels, timing, now);
             }
         }
     }

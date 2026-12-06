@@ -15,6 +15,7 @@ public final class DashboardReadings {
         IDLE("Idle", "Start monitoring to open the camera.", "neutral"),
         STARTING("Starting", "Loading the tracking models and opening the camera.", "neutral"),
         STOPPING("Stopping", "Releasing the camera.", "neutral"),
+        COMPLETED("Completed", "Video analysis is complete. Open Last summary for results.", "neutral"),
         CALIBRATING("Calibrating", "Keep one face in view while measurements are collected.", "neutral"),
         MONITORING("Monitoring", "No prolonged eye closure detected.", "normal"),
         EYES_CLOSED("Eyes closed", "Measuring continuous eye closure.", "notice"),
@@ -45,6 +46,7 @@ public final class DashboardReadings {
     public static Status status(State camera, DriverStatus detection, boolean cameraStale) {
         return switch (camera) {
             case IDLE -> Status.IDLE;
+            case COMPLETED -> Status.COMPLETED;
             case STARTING -> cameraStale ? Status.ERROR : Status.STARTING;
             case STOPPING -> cameraStale ? Status.ERROR : Status.STOPPING;
             case FAILED -> Status.ERROR;

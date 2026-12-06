@@ -29,6 +29,10 @@ Thresholds are experimental engineering defaults with no medical validation. Gla
 2. Start timing at the first classified closed observation. Report `EYES_CLOSED`, `CAUTION`, or `DROWSINESS_WARNING` according to elapsed time at each subsequent closed observation. Check warning first so a valid observation can cross both boundaries in one step. Count one warning when a closure first reaches the warning state.
 3. Reopening clears the closure timer and returns to `MONITORING`. Count one blink only if the closure followed an observed open state and ended within the inclusive normal blink interval. A closed first frame may start a closure timer, and that episode is ineligible for a blink.
 4. Missing or invalid tracking cancels an unfinished blink, clears the closure timer, and publishes `TRACKING_LOST`. If a gap exceeds the configured maximum during a valid run, publish `TRACKING_LOST` on that frame. Its valid input can establish the fresh baseline and seed a new closure timer for the next observation. Duplicate or backward timestamps invalidate the affected observation and discard the previous time baseline.
-5. Compare elapsed time using monotonic capture timestamps in nanoseconds. Display closure duration in whole milliseconds. A gap or tracking failure clears current timing and keeps completed session totals. Start and Stop reset totals.
+5. Compare elapsed time using webcam capture or recorded media timestamps in nanoseconds. Display closure duration in whole milliseconds. A gap or tracking failure clears current timing and keeps completed session totals. Start and Stop reset totals.
 
 The dashboard can suppress an aged measurement between frames using the same observation gap. The Stage 1 camera preview watchdog uses its own deadline. See [Monitoring contract](monitoring-contract.md) for how to read the two timeouts independently.
+
+## Calibration and live configuration
+
+During a webcam calibration attempt, collection replaces ordinary closure classification. The worker filters candidates over a five-second window and uses a median baseline. Personalized base thresholds are 70% and 80% of the accepted baseline. A threshold or duration update starts a fresh observation interval and retains completed session events. [Calibration filters and coverage requirements](stage-4.md#calibration-and-settings)
