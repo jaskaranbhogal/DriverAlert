@@ -227,6 +227,67 @@
     -fx-background-color: #15191f;
 }
 
+.session-summary,
+.session-summary .summary-scroll,
+.session-summary .summary-scroll > .viewport,
+.session-summary .summary-content {
+    -fx-background-color: #1c2025;
+}
+
+.session-summary .section-title {
+    -fx-text-fill: #dce1e6;
+}
+
+.session-summary .metric {
+    -fx-background-color: #262b31;
+    -fx-border-color: #393f47;
+    -fx-padding: 10;
+}
+
+.session-summary .muted,
+.session-summary .metric-label {
+    -fx-text-fill: #b9c1ca;
+}
+
+.session-summary .metric-label {
+    -fx-font-size: 12px;
+}
+
+.session-summary .metric-value {
+    -fx-text-fill: #dce1e6;
+    -fx-font-size: 18px;
+}
+
+.session-summary .summary-scroll > .scroll-bar,
+.session-summary .summary-scroll > .scroll-bar > .track {
+    -fx-background-color: #1c2025;
+}
+
+.session-summary .summary-scroll > .scroll-bar > .thumb {
+    -fx-background-color: #626d79;
+    -fx-background-insets: 2;
+    -fx-background-radius: 6;
+}
+
+.session-summary .summary-scroll > .scroll-bar .increment-arrow,
+.session-summary .summary-scroll > .scroll-bar .decrement-arrow {
+    -fx-background-color: #9da8b4;
+}
+
+.session-summary .button {
+    -fx-background-color: #2d343c;
+    -fx-border-color: #525c68;
+    -fx-text-fill: #dce1e6;
+}
+
+.session-summary .button:hover {
+    -fx-background-color: #39424c;
+}
+
+.session-summary .button:focused {
+    -fx-border-color: #a8b4c1;
+}
+
 .preferences .text-field, .choice-box {
     -fx-background-color: #1b2a3a;
     -fx-background-radius: 5;
@@ -254,6 +315,25 @@
 
 .context-menu .menu-item:focused > .label {
     -fx-text-fill: #102235;
+}
+
+.titled-pane > .title, .titled-pane > *.content {
+    -fx-background-color: #142130;
+    -fx-border-color: #2a3b4d;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+
+.titled-pane > .title > .arrow-button > .arrow {
+    -fx-background-color: #a7b9cb;
+}
+
+.pose-panel > *.content {
+    -fx-padding: 10;
+}
+
+.titled-pane:focused > .title {
+    -fx-border-color: #8ee7f9;
 }
 
 .monitoring-viewport, .monitoring-viewport > .viewport,

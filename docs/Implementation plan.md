@@ -3,7 +3,7 @@
 **Project:** DriverAlert — Real-Time Driver Drowsiness Detection Using Java and OpenCV  
 **Course:** CSC311 – Advanced Programming  
 **Contributors:** Jaskaran Bhogal and Dev Mondal  
-**Status** · Stage 5 adds rolling eye closure, potential yawns, blink analytics, and expanded summaries to the shared capture pipeline. See [Stage 5](stage-5.md) and [Stage 4](stage-4.md) for implemented behavior and verification.
+**Status** · Stage 6 adds head pose, neutral calibration, and orientation and nod analytics to the shared capture pipeline. See [Stage 6](stage-6.md), [Stage 5](stage-5.md), and [Stage 4](stage-4.md) for implemented behavior and verification.
 
 ## 1. Objective and scope
 
@@ -318,6 +318,10 @@ Example: baseline EAR 0.32 gives close threshold 0.224 and reopen threshold 0.25
 ### Stage 5 fatigue indicators
 
 Calculate rolling closed-eye time over valid eye time with interval trimming and independent coverage. Derive MAR from the inner-mouth LBF points and confirm sustained potential yawns through separate hysteresis. Extend the existing blink tracker with duration aggregates and extended closures. Compute event rates on the monitoring worker and publish the results for the dashboard and summary. [Stage 5 algorithms](stage-5.md)
+
+### Stage 6 head pose
+
+Reuse the existing six selected facial landmarks for a generic 3D pose solve. Derive relative angles from a robust session-neutral webcam baseline. Track sustained head orientation and completed downward-and-return motion independently on the monitoring worker. Publish quality, orientation, and session aggregates alongside EAR and MAR. [Stage 6 geometry, timing and limitations](stage-6.md)
 
 ## 8. Concurrency and resource management
 

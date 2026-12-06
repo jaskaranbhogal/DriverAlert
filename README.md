@@ -8,6 +8,7 @@ DriverAlert is a Java-based research prototype for real-time driver drowsiness d
 - Text and color cues for tracking, caution, and prolonged eye closure, plus an optional looping warning tone.
 - Personalized EAR calibration, adjustable thresholds and durations, recorded video playback, and completed session summaries.
 - Rolling eye closure, inner-mouth tracking, potential yawns, blink duration and frequency, plus independent eye and mouth coverage.
+- Estimated 3D head pose, neutral calibration, potential nods, sustained orientation events, projected axes, and pose session statistics.
 
 Tracking requires one frontal face. Eye classification requires two valid eye measurements, and mouth tracking uses the inner-mouth contour. **Settings** controls the landmark overlay, EAR graph visibility, audible warnings, and volume on compatible audio devices.
 
@@ -40,6 +41,8 @@ Choose **Open video** and **Play video** to analyze a local recording, or choose
 
 The fatigue panel shows current MAR and mouth status, potential yawns, average blink duration, rolling eye closure, and event rates. Rolling metrics use a 60-second window by default and become available after 10 valid seconds with at least 70% coverage. Choose the EAR, MAR, or closure trace from the analytics chart. In **Settings**, enable **Mouth points** or expand **Experimental fatigue settings** to change thresholds and coverage requirements. [Stage 5 guide](docs/stage-5.md)
 
+Expand **Head pose** for relative angles, tracking quality, orientation and neutral calibration. Choose **Head pose** in the chart selector for pitch, yaw and roll. **Settings → Head pose settings…** enables the axes and changes the experimental thresholds. [Stage 6 guide](docs/stage-6.md)
+
 ## Verify with a webcam
 
 1. On macOS, open **System Settings → Privacy & Security → Camera**. If prompted when first starting monitoring, grant access to the terminal or IDE that launched the app. After granting access, click **Start** again. Relaunch the terminal or IDE if macOS asks.
@@ -62,6 +65,7 @@ Run the webcam and audio acceptance checklist on a Mac while seated and stationa
 
 ## Documentation
 
+- [Stage 6 head pose, calibration, and orientation](docs/stage-6.md)
 - [Stage 5 fatigue indicators, settings, and verification](docs/stage-5.md)
 - [Stage 4 calibration, recorded video, and summaries](docs/stage-4.md)
 

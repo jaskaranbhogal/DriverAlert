@@ -8,7 +8,7 @@ public record SessionSummary(InputSource.Type source, long wallMillis, OptionalL
                              int blinks, int cautions, int warnings, OptionalLong longestClosureMillis,
                              double averageFps, OptionalLong validTrackingMillis, OptionalLong unavailableTrackingMillis,
                              double trackingCoverage, DetectionProfile profile, boolean thresholdsChanged,
-                             boolean estimatedMediaTiming, SessionFatigueStatistics fatigue) {
+                             boolean estimatedMediaTiming, SessionFatigueStatistics fatigue, SessionPoseStatistics pose) {
     public SessionSummary(InputSource.Type source, long wallMillis, OptionalLong mediaMillis,
                           int blinks, int cautions, int warnings, OptionalLong longestClosureMillis,
                           double averageFps, OptionalLong validTrackingMillis, OptionalLong unavailableTrackingMillis,
@@ -16,6 +16,16 @@ public record SessionSummary(InputSource.Type source, long wallMillis, OptionalL
                           boolean estimatedMediaTiming) {
         this(source, wallMillis, mediaMillis, blinks, cautions, warnings, longestClosureMillis, averageFps,
                 validTrackingMillis, unavailableTrackingMillis, trackingCoverage, profile, thresholdsChanged,
-                estimatedMediaTiming, SessionFatigueStatistics.empty());
+                estimatedMediaTiming, SessionFatigueStatistics.empty(), SessionPoseStatistics.empty());
+    }
+
+    public SessionSummary(InputSource.Type source, long wallMillis, OptionalLong mediaMillis,
+                          int blinks, int cautions, int warnings, OptionalLong longestClosureMillis,
+                          double averageFps, OptionalLong validTrackingMillis, OptionalLong unavailableTrackingMillis,
+                          double trackingCoverage, DetectionProfile profile, boolean thresholdsChanged,
+                          boolean estimatedMediaTiming, SessionFatigueStatistics fatigue) {
+        this(source, wallMillis, mediaMillis, blinks, cautions, warnings, longestClosureMillis, averageFps,
+                validTrackingMillis, unavailableTrackingMillis, trackingCoverage, profile, thresholdsChanged,
+                estimatedMediaTiming, fatigue, SessionPoseStatistics.empty());
     }
 }

@@ -13,9 +13,13 @@ import com.driveralert.model.DriverStatus;
 import com.driveralert.model.EyeMetrics;
 import com.driveralert.model.FatigueMetrics;
 import com.driveralert.model.FatigueSettings;
+import com.driveralert.model.HeadPoseEstimate;
+import com.driveralert.model.HeadPoseMetrics;
+import com.driveralert.model.HeadPoseSettings;
 import com.driveralert.model.MonitoringResult;
 import com.driveralert.model.MonitoringSettings;
 import com.driveralert.model.Point2D;
+import com.driveralert.model.PoseCalibrationResult;
 import com.driveralert.model.SessionSummary;
 import com.driveralert.service.SessionAnalysis.Action;
 import com.driveralert.service.SessionAnalysis.Control;
@@ -23,6 +27,7 @@ import com.driveralert.util.ImageConverter;
 import com.driveralert.util.ModelLoader;
 import com.driveralert.vision.FaceDetector;
 import com.driveralert.vision.FrameAnnotator;
+import com.driveralert.vision.HeadPoseEstimator;
 import com.driveralert.vision.LandmarkDetector;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -44,7 +49,7 @@ public final class MonitoringService implements AutoCloseable {
     public record Snapshot(
             State state, String tracking, int landmarks, double fps, String error,
             ImageConverter.Preview preview, long timestampNanos, MonitoringResult detection,
-            InputSource source, DetectionProfile profile, Progress calibration) {
+            InputSource source, DetectionProfile profile, Progress calibration, HeadPoseMetrics pose) {
 
         public Snapshot(State state, String tracking, int landmarks, double fps, String error,
                         ImageConverter.Preview preview, long timestampNanos, MonitoringResult detection) {
@@ -52,7 +57,15 @@ public final class MonitoringService implements AutoCloseable {
                     InputSource.webcam(), DetectionProfile.defaults(), Progress.idle());
         }
 
+        public Snapshot(State state, String tracking, int landmarks, double fps, String error,
+                        ImageConverter.Preview preview, long timestampNanos, MonitoringResult detection,
+                        InputSource source, DetectionProfile profile, Progress calibration) {
+            this(state, tracking, landmarks, fps, error, preview, timestampNanos, detection, source, profile,
+                    calibration, HeadPoseMetrics.empty(HeadPoseSettings.defaults()));
+        }
+
         public Snapshot {
+            Objects.requireNonNull(pose, "Head pose metrics are required");
             Objects.requireNonNull(detection, "Detection result is required");
             Objects.requireNonNull(source, "Input source is required");
             Objects.requireNonNull(profile, "Detection profile is required");
@@ -84,12 +97,17 @@ public final class MonitoringService implements AutoCloseable {
             return isDetectionStale(now) ? detection.trackingLost() : detection;
         }
 
+        public HeadPoseMetrics poseAt(long now) {
+            return state == State.RUNNING && !isStale(now) && !isDetectionStale(now) ? pose
+                    : pose.withoutObservation(pose.settings(), pose.calibration());
+        }
+
         private static Snapshot status(State state, String error, InputSource source, DetectionProfile profile,
-                                       FatigueSettings fatigue) {
+                                       FatigueSettings fatigue, HeadPoseSettings pose) {
             long now = System.nanoTime();
             return new Snapshot(state, "Unavailable", 0, 0, error, null, now,
                     withoutDetection(state, now, 0, profile.effective()).withFatigue(FatigueMetrics.empty(fatigue)),
-                    source, profile, Progress.idle());
+                    source, profile, Progress.idle(), HeadPoseMetrics.empty(pose));
         }
 
         private static MonitoringResult withoutDetection(State state, long timestamp, double fps,
@@ -113,6 +131,8 @@ public final class MonitoringService implements AutoCloseable {
     private Control control;
     private InputSource source = InputSource.webcam();
     private SessionStatistics statistics;
+    private PoseAnalysis poseAnalysis;
+    private PoseAnalysis.Control poseControl = new PoseAnalysis.Control(HeadPoseSettings.defaults(), PoseAnalysis.Action.APPLY);
     private long stopTime;
     private volatile SessionSummary completedSummary;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(task -> {
@@ -137,13 +157,13 @@ public final class MonitoringService implements AutoCloseable {
     public MonitoringService(Path modelDirectory, MonitoringSettings settings) {
         Objects.requireNonNull(modelDirectory, "Model directory is required");
         control = new Control(new DetectionProfile(DetectionProfile.Mode.DEFAULT, settings, 0, Double.NaN), Action.APPLY);
-        latest = new AtomicReference<>(Snapshot.status(State.IDLE, "", source, control.profile(), control.fatigue()));
+        latest = new AtomicReference<>(lifecycleSnapshot(State.IDLE, ""));
         session = (stopping, ignored) -> monitor(modelDirectory, stopping);
     }
 
     MonitoringService(Session session) {
         control = new Control(DetectionProfile.defaults(), Action.APPLY);
-        latest = new AtomicReference<>(Snapshot.status(State.IDLE, "", source, control.profile(), control.fatigue()));
+        latest = new AtomicReference<>(lifecycleSnapshot(State.IDLE, ""));
         this.session = Objects.requireNonNull(session);
     }
 
@@ -155,7 +175,9 @@ public final class MonitoringService implements AutoCloseable {
         stopRequested = false;
         control = new Control(control.profile(), control.fatigue(), Action.APPLY);
         statistics = new SessionStatistics(source.type(), System.nanoTime(), control.profile());
-        latest.set(Snapshot.status(State.STARTING, "", source, control.profile(), control.fatigue()));
+        poseAnalysis = new PoseAnalysis();
+        poseControl = new PoseAnalysis.Control(poseControl.settings(), PoseAnalysis.Action.APPLY);
+        latest.set(lifecycleSnapshot(State.STARTING, ""));
         executor.execute(this::runSession);
         return true;
     }
@@ -164,7 +186,7 @@ public final class MonitoringService implements AutoCloseable {
         if (active && !stopRequested) {
             stopRequested = true;
             stopTime = System.nanoTime();
-            latest.set(Snapshot.status(State.STOPPING, "", source, control.profile(), control.fatigue()));
+            latest.set(lifecycleSnapshot(State.STOPPING, ""));
             if (worker != null) {
                 worker.interrupt();
             }
@@ -178,7 +200,7 @@ public final class MonitoringService implements AutoCloseable {
             return false;
         }
         source = selected;
-        latest.set(Snapshot.status(State.IDLE, "", source, control.profile(), control.fatigue()));
+        latest.set(lifecycleSnapshot(State.IDLE, ""));
         return true;
     }
 
@@ -226,10 +248,67 @@ public final class MonitoringService implements AutoCloseable {
                             next.profile().effective(), fatigue);
             latest.set(new Snapshot(before.state(), before.tracking(), before.landmarks(), before.fps(),
                     before.error(), before.preview(), before.timestampNanos(), detection, source, next.profile(),
-                    calibration));
+                    calibration, before.pose()));
         } else {
-            latest.set(Snapshot.status(before.state(), before.error(), source, next.profile(), next.fatigue()));
+            latest.set(lifecycleSnapshot(before.state(), before.error()));
         }
+    }
+
+    public synchronized void configurePose(HeadPoseSettings settings) {
+        if (!closed && !(stopRequested && active) && !settings.equals(poseControl.settings())) {
+            var before = latest.get().pose().calibration();
+            var progress = before.state() == PoseCalibrationResult.State.COLLECTING
+                    ? new PoseCalibrationResult(PoseCalibrationResult.State.CANCELED, before.fraction(),
+                            before.samples(), before.neutral())
+                    : before;
+            var action = before.state() == PoseCalibrationResult.State.COLLECTING
+                    ? PoseAnalysis.Action.CANCEL : PoseAnalysis.Action.APPLY;
+            changePoseControl(settings, action, progress);
+        }
+    }
+
+    public synchronized boolean calibratePose() {
+        var snapshot = latest.get();
+        if (closed || stopRequested || source.isVideo() || snapshot.state() != State.RUNNING
+                || snapshot.pose().calibration().state() == PoseCalibrationResult.State.COLLECTING) {
+            return false;
+        }
+        changePoseControl(poseControl.settings(), PoseAnalysis.Action.CALIBRATE,
+                PoseCalibrationResult.collecting(snapshot.pose().calibration().neutral()));
+        return true;
+    }
+
+    public synchronized void cancelPoseCalibration() {
+        var progress = latest.get().pose().calibration();
+        if (progress.state() == PoseCalibrationResult.State.COLLECTING) {
+            changePoseControl(poseControl.settings(), PoseAnalysis.Action.CANCEL,
+                    new PoseCalibrationResult(PoseCalibrationResult.State.CANCELED, progress.fraction(),
+                            progress.samples(), progress.neutral()));
+        }
+    }
+
+    public synchronized void resetPoseNeutral() {
+        if (!closed && !(stopRequested && active)) {
+            changePoseControl(poseControl.settings(), PoseAnalysis.Action.RESET, PoseCalibrationResult.idle());
+        }
+    }
+
+    public synchronized void resetPose() {
+        if (!closed && !(stopRequested && active)) {
+            changePoseControl(HeadPoseSettings.defaults(), PoseAnalysis.Action.RESET, PoseCalibrationResult.idle());
+        }
+    }
+
+    private void changePoseControl(HeadPoseSettings settings, PoseAnalysis.Action action, PoseCalibrationResult progress) {
+        poseControl = new PoseAnalysis.Control(settings, action);
+        var before = latest.get();
+        latest.set(new Snapshot(before.state(), before.tracking(), before.landmarks(), before.fps(), before.error(),
+                before.preview(), before.timestampNanos(), before.detection(), source, before.profile(),
+                before.calibration(), before.pose().withoutObservation(settings, progress)));
+    }
+
+    private Snapshot lifecycleSnapshot(State state, String error) {
+        return Snapshot.status(state, error, source, control.profile(), control.fatigue(), poseControl.settings());
     }
 
     public SessionSummary completedSummary() {
@@ -258,7 +337,8 @@ public final class MonitoringService implements AutoCloseable {
         }
     }
 
-    private synchronized void publishFrame(SessionAnalysis analysis, EyeMetrics eyes, double mar, String tracking,
+    private synchronized void publishFrame(SessionAnalysis analysis, EyeMetrics eyes, double mar, HeadPoseEstimate estimate,
+                                           String tracking,
                                            int landmarks, double fps, String error, ImageConverter.Preview pixels,
                                            FrameSource.FrameTime timing, long published) {
         if (stopRequested) {
@@ -270,8 +350,11 @@ public final class MonitoringService implements AutoCloseable {
         }
         statistics.observe(eyes, reading.detection(), published, reading.profile(), timing.reliable());
         statistics.observeFatigue(reading.fatigue());
+        long gap = TimeUnit.MILLISECONDS.toNanos(reading.detection().settings().maximumObservationGapMillis());
+        var pose = poseAnalysis.observe(poseControl, estimate, timing.reliable(), timing.observationNanos(),
+                timing.receivedNanos(), gap);
         latest.set(new Snapshot(State.RUNNING, tracking, landmarks, fps, error, pixels, timing.receivedNanos(),
-                reading.detection(), source, reading.profile(), reading.calibration()));
+                reading.detection(), source, reading.profile(), reading.calibration(), pose));
     }
 
     private void runSession() {
@@ -301,11 +384,12 @@ public final class MonitoringService implements AutoCloseable {
                 }
                 boolean failed = !stopRequested && failure != null;
                 if (!failed) {
-                    completedSummary = statistics.finish(stopRequested ? stopTime : System.nanoTime());
+                    completedSummary = statistics.finish(stopRequested ? stopTime : System.nanoTime(), poseAnalysis);
                 }
                 State terminal = failed ? State.FAILED : source.isVideo() && !stopRequested ? State.COMPLETED : State.IDLE;
-                latest.set(Snapshot.status(terminal, failed ? failure : "", source, control.profile(), control.fatigue()));
+                latest.set(lifecycleSnapshot(terminal, failed ? failure : ""));
                 statistics = null;
+                poseAnalysis = null;
                 worker = null;
                 active = false;
             }
@@ -332,6 +416,7 @@ public final class MonitoringService implements AutoCloseable {
                                BooleanSupplier stopping) throws IOException, InterruptedException {
         try (source;
              var annotator = new FrameAnnotator();
+             var poseEstimator = new HeadPoseEstimator();
              var frame = new Mat();
              var gray = new Mat();
              var preview = new Mat();
@@ -392,7 +477,16 @@ public final class MonitoringService implements AutoCloseable {
                 var eyes = timing.reliable() ? measureEyes(landmarks, timing.observationNanos())
                         : EyeMetrics.unavailable(timing.observationNanos());
                 double mar = timing.reliable() ? measureMouth(landmarks) : Double.NaN;
-                publishFrame(analysis, eyes, mar, tracking, landmarks.size(), fps, error, pixels, timing, now);
+                HeadPoseEstimate pose = null;
+                if (timing.reliable() && !landmarks.isEmpty()) {
+                    try {
+                        pose = poseEstimator.estimate(landmarks, frame.cols(), frame.rows());
+                    } catch (RuntimeException e) {
+                        LOG.log(System.Logger.Level.DEBUG, "Head pose unavailable for this frame.", e);
+                    }
+                }
+                publishFrame(analysis, eyes, mar, pose, tracking, landmarks.size(), fps, error, pixels, timing,
+                        System.nanoTime());
             }
         }
     }
