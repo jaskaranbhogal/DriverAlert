@@ -1,6 +1,8 @@
 package com.driveralert.detection;
 
 import com.driveralert.model.MonitoringSettings;
+import com.driveralert.model.EyeEventStatistics;
+import java.util.OptionalLong;
 import java.util.concurrent.TimeUnit;
 
 /** Counts completed episodes using classification and elapsed time supplied by the detector. */
@@ -9,6 +11,13 @@ public final class BlinkTracker {
     private long maximumNanos;
     private boolean candidate;
     private int count;
+    private boolean extended;
+    private int extendedCount;
+    private int completedClosures;
+    private double totalBlinkNanos;
+    private double totalClosureNanos;
+    private long longestBlinkNanos = -1;
+    private long longestClosureNanos = -1;
 
     public BlinkTracker(MonitoringSettings settings) {
         updateSettings(settings);
@@ -21,17 +30,46 @@ public final class BlinkTracker {
 
     public void beginClosure(boolean observedOpen) {
         candidate = observedOpen;
+        extended = false;
+        longestClosureNanos = Math.max(0, longestClosureNanos);
     }
 
     public void reopen(long closureNanos) {
+        observeClosure(closureNanos);
+        completedClosures++;
+        totalClosureNanos += closureNanos;
         if (candidate && closureNanos >= minimumNanos && closureNanos <= maximumNanos) {
             count++;
+            totalBlinkNanos += closureNanos;
+            longestBlinkNanos = Math.max(longestBlinkNanos, closureNanos);
         }
         cancelClosure();
     }
 
+    void observeClosure(long closureNanos) {
+        longestClosureNanos = Math.max(longestClosureNanos, closureNanos);
+        if (closureNanos > maximumNanos && !extended) {
+            extended = true;
+            extendedCount++;
+        }
+    }
+
+    public EyeEventStatistics statistics() {
+        return new EyeEventStatistics(average(totalBlinkNanos, count), duration(longestBlinkNanos),
+                extendedCount, average(totalClosureNanos, completedClosures), duration(longestClosureNanos));
+    }
+
+    private static OptionalLong average(double nanos, int count) {
+        return count == 0 ? OptionalLong.empty() : duration((long) (nanos / count));
+    }
+
+    private static OptionalLong duration(long nanos) {
+        return nanos < 0 ? OptionalLong.empty() : OptionalLong.of(TimeUnit.NANOSECONDS.toMillis(nanos));
+    }
+
     public void cancelClosure() {
         candidate = false;
+        extended = false;
     }
 
     public int count() {
@@ -41,5 +79,11 @@ public final class BlinkTracker {
     public void reset() {
         cancelClosure();
         count = 0;
+        extendedCount = 0;
+        completedClosures = 0;
+        totalBlinkNanos = 0;
+        totalClosureNanos = 0;
+        longestBlinkNanos = -1;
+        longestClosureNanos = -1;
     }
 }

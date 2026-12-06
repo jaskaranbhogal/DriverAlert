@@ -2,6 +2,7 @@ package com.driveralert.detection;
 
 import com.driveralert.model.DriverStatus;
 import com.driveralert.model.EyeMetrics;
+import com.driveralert.model.EyeEventStatistics;
 import com.driveralert.model.MonitoringResult;
 import com.driveralert.model.MonitoringSettings;
 import java.util.Objects;
@@ -9,7 +10,7 @@ import java.util.concurrent.TimeUnit;
 
 /** Stateful detector owned by one monitoring worker. Time advances only on observations. */
 public final class DrowsinessDetector {
-    private enum Eyes { UNKNOWN, OPEN, CLOSED }
+    public enum Eyes { UNKNOWN, OPEN, CLOSED }
 
     private MonitoringSettings settings;
     private final BlinkTracker blinks;
@@ -67,6 +68,7 @@ public final class DrowsinessDetector {
         }
 
         long elapsed = timestamp - closureStart;
+        blinks.observeClosure(elapsed);
         DriverStatus status = DriverStatus.EYES_CLOSED;
         if (elapsed >= warningNanos) {
             if (!warned) {
@@ -109,6 +111,15 @@ public final class DrowsinessDetector {
     private MonitoringResult result(DriverStatus status, EyeMetrics metrics, long elapsed, double fps) {
         return new MonitoringResult(status, metrics, TimeUnit.NANOSECONDS.toMillis(elapsed), blinks.count(),
                 warningCount, fps, settings);
+    }
+
+    /** Includes a valid baseline seeded on the first frame following a long gap. */
+    public Eyes classifiedEyes() {
+        return eyes;
+    }
+
+    public EyeEventStatistics eyeEvents() {
+        return blinks.statistics();
     }
 
     public MonitoringResult calibrating(EyeMetrics eyes, double fps) {
