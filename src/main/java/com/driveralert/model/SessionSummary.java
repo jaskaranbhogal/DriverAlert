@@ -8,7 +8,8 @@ public record SessionSummary(InputSource.Type source, long wallMillis, OptionalL
                              int blinks, int cautions, int warnings, OptionalLong longestClosureMillis,
                              double averageFps, OptionalLong validTrackingMillis, OptionalLong unavailableTrackingMillis,
                              double trackingCoverage, DetectionProfile profile, boolean thresholdsChanged,
-                             boolean estimatedMediaTiming, SessionFatigueStatistics fatigue, SessionPoseStatistics pose) {
+                             boolean estimatedMediaTiming, SessionFatigueStatistics fatigue, SessionPoseStatistics pose,
+                             SessionAssessmentStatistics assessment) {
     public SessionSummary(InputSource.Type source, long wallMillis, OptionalLong mediaMillis,
                           int blinks, int cautions, int warnings, OptionalLong longestClosureMillis,
                           double averageFps, OptionalLong validTrackingMillis, OptionalLong unavailableTrackingMillis,
@@ -27,5 +28,15 @@ public record SessionSummary(InputSource.Type source, long wallMillis, OptionalL
         this(source, wallMillis, mediaMillis, blinks, cautions, warnings, longestClosureMillis, averageFps,
                 validTrackingMillis, unavailableTrackingMillis, trackingCoverage, profile, thresholdsChanged,
                 estimatedMediaTiming, fatigue, SessionPoseStatistics.empty());
+    }
+
+    public SessionSummary(InputSource.Type source, long wallMillis, OptionalLong mediaMillis,
+                          int blinks, int cautions, int warnings, OptionalLong longestClosureMillis,
+                          double averageFps, OptionalLong validTrackingMillis, OptionalLong unavailableTrackingMillis,
+                          double trackingCoverage, DetectionProfile profile, boolean thresholdsChanged,
+                          boolean estimatedMediaTiming, SessionFatigueStatistics fatigue, SessionPoseStatistics pose) {
+        this(source, wallMillis, mediaMillis, blinks, cautions, warnings, longestClosureMillis, averageFps,
+                validTrackingMillis, unavailableTrackingMillis, trackingCoverage, profile, thresholdsChanged,
+                estimatedMediaTiming, fatigue, pose, SessionAssessmentStatistics.empty(AssessmentSettings.defaults(), warnings));
     }
 }

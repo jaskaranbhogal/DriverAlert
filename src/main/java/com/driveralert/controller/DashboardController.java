@@ -1,8 +1,11 @@
 package com.driveralert.controller;
 
+import com.driveralert.assessment.AlertCoordinator;
 import com.driveralert.capture.InputSource;
 import com.driveralert.detection.CalibrationService;
+import com.driveralert.model.AssessmentSettings;
 import com.driveralert.model.DetectionProfile;
+import com.driveralert.model.FatigueAssessment;
 import com.driveralert.model.DetectionProfile.Mode;
 import com.driveralert.model.DriverStatus;
 import com.driveralert.model.FatigueSettings;
@@ -16,7 +19,9 @@ import com.driveralert.service.AlertService.AudioStatus;
 import com.driveralert.service.MonitoringService;
 import com.driveralert.service.MonitoringService.Snapshot;
 import com.driveralert.service.MonitoringService.State;
+import com.driveralert.ui.AssessmentSettingsDialog;
 import com.driveralert.ui.DashboardReadings;
+import com.driveralert.ui.FatigueAssessmentPanel;
 import com.driveralert.ui.DashboardReadings.Status;
 import com.driveralert.ui.EarChart;
 import com.driveralert.ui.EarHistory;
@@ -54,6 +59,7 @@ public final class DashboardController implements AutoCloseable {
     private static final String MAR = "Mouth aspect ratio";
     private static final String CLOSURE = "Rolling eye closure";
     private static final String POSE = "Head pose";
+    private static final String SCORE = "Fatigue score";
     private static final long CHART_INTERVAL = TimeUnit.MILLISECONDS.toNanos(100);
 
     @FXML private Pane dashboard;
@@ -91,6 +97,7 @@ public final class DashboardController implements AutoCloseable {
     @FXML private Label closureThreshold;
     @FXML private Pane thresholdLegend;
     @FXML private HeadPosePanel posePanel;
+    @FXML private FatigueAssessmentPanel assessmentPanel;
     @FXML private PoseOverlay poseOverlay;
     @FXML private HBox overlayLegend;
     @FXML private HBox poseChartLegend;
@@ -149,6 +156,7 @@ public final class DashboardController implements AutoCloseable {
     private final EarHistory posePitch = new EarHistory();
     private final EarHistory poseYaw = new EarHistory();
     private final EarHistory poseRoll = new EarHistory();
+    private final EarHistory scoreHistory = new EarHistory();
     private final AnimationTimer timer = new AnimationTimer() {
         @Override
         public void handle(long now) {
@@ -161,6 +169,7 @@ public final class DashboardController implements AutoCloseable {
     private boolean renderedDetectionStale;
     private Status displayedStatus;
     private DriverStatus alertStatus = DriverStatus.IDLE;
+    private FatigueAssessment currentAssessment = FatigueAssessment.idle(AssessmentSettings.defaults(), 0);
     private AudioStatus audioStatus;
     private long displayedSeconds = Long.MIN_VALUE;
     private Long chartUpdatedAt;
@@ -198,7 +207,7 @@ public final class DashboardController implements AutoCloseable {
         poseChartLegend.getChildren().add(HeadPosePanel.legend("Pitch", "Yaw", "Roll"));
         poseChartLegend.managedProperty().bind(poseChartLegend.visibleProperty());
         singleTraceLegend.managedProperty().bind(singleTraceLegend.visibleProperty());
-        chartSeries.getItems().setAll(EAR, MAR, CLOSURE, POSE);
+        chartSeries.getItems().setAll(EAR, MAR, CLOSURE, POSE, SCORE);
         chartSeries.setValue(EAR);
         chartSeries.valueProperty().addListener((observable, previous, selected) -> chartUpdatedAt = null);
         thresholdLegend.managedProperty().bind(thresholdLegend.visibleProperty());
@@ -236,6 +245,7 @@ public final class DashboardController implements AutoCloseable {
         long requestedAt = System.nanoTime();
         if (monitoring.start()) {
             readings.begin(requestedAt);
+            alerts.beginSession();
             clearCharts();
         }
         refresh();
@@ -323,6 +333,11 @@ public final class DashboardController implements AutoCloseable {
     }
 
     @FXML
+    private void showAssessmentSettings() {
+        AssessmentSettingsDialog.show(dashboard.getScene().getWindow(), monitoring);
+    }
+
+    @FXML
     private void showSummary() {
         var summary = monitoring.completedSummary();
         if (summary != null) {
@@ -377,14 +392,17 @@ public final class DashboardController implements AutoCloseable {
             MonitoringResult detection = DashboardReadings.effectiveDetection(snapshot, now);
             clearChangedEyeCharts(snapshot);
             var pose = snapshot.poseAt(now);
+            currentAssessment = snapshot.assessmentAt(now);
             if (running) {
                 observeCharts(detection);
                 observePoseChart(pose, detection);
+                observeAssessmentChart(currentAssessment, detection);
             } else if (rendered == null || snapshot.state() != rendered.state()) {
                 clearCharts();
             }
             renderSnapshot(snapshot, detection, stale, detectionStale);
             posePanel.update(pose, running, snapshot.source().isVideo());
+            assessmentPanel.update(currentAssessment);
             poseOverlay.update(pose.settings().showAxes() && pose.estimate().isPresent()
                     ? pose.estimate().get().axes() : null);
             rendered = snapshot;
@@ -438,6 +456,7 @@ public final class DashboardController implements AutoCloseable {
         posePitch.clear();
         poseYaw.clear();
         poseRoll.clear();
+        scoreHistory.clear();
         chartUpdatedAt = null;
     }
 
@@ -485,6 +504,20 @@ public final class DashboardController implements AutoCloseable {
         poseRoll.observe(timestamp, angles == null ? Double.NaN : angles.roll(), gap);
     }
 
+    private void observeAssessmentChart(FatigueAssessment assessment, MonitoringResult detection) {
+        if (rendered != null) {
+            var previous = rendered.assessment();
+            if (!previous.settings().equals(assessment.settings())) {
+                scoreHistory.clear();
+                chartUpdatedAt = null;
+            } else if (previous.segment() != assessment.segment()) {
+                scoreHistory.breakTrace();
+            }
+        }
+        scoreHistory.observe(assessment.timestampNanos(), assessment.score().orElse(Double.NaN),
+                detection.settings().maximumObservationGapMillis());
+    }
+
     private void updateChart(MonitoringResult detection, long chartTime) {
         history.expire(chartTime);
         mouthHistory.expire(chartTime);
@@ -492,6 +525,7 @@ public final class DashboardController implements AutoCloseable {
         posePitch.expire(chartTime);
         poseYaw.expire(chartTime);
         poseRoll.expire(chartTime);
+        scoreHistory.expire(chartTime);
         if (!showGraph.isSelected()) {
             return;
         }
@@ -500,11 +534,12 @@ public final class DashboardController implements AutoCloseable {
         chartLabel.setText(switch (series) {
             case MAR -> "MAR";
             case CLOSURE -> "Closure %";
+            case SCORE -> "Score / 100";
             default -> "Average EAR";
         });
         poseChartLegend.setVisible(POSE.equals(series));
         singleTraceLegend.setVisible(!POSE.equals(series));
-        thresholdLegend.setVisible(!CLOSURE.equals(series) && !POSE.equals(series));
+        thresholdLegend.setVisible(EAR.equals(series) || MAR.equals(series));
         switch (series) {
             case MAR -> {
                 double threshold = detection.fatigue().settings().mouthOpenThreshold();
@@ -513,6 +548,7 @@ public final class DashboardController implements AutoCloseable {
             }
             case CLOSURE -> earChart.update(closureHistory, chartTime, Double.NaN, 100, true);
             case POSE -> earChart.updatePose(posePitch, poseYaw, poseRoll, chartTime);
+            case SCORE -> earChart.update(scoreHistory, chartTime, Double.NaN, 100, false);
             default -> {
                 double threshold = detection.settings().closureThreshold();
                 closureThreshold.setText(String.format(Locale.ROOT, "Closure %.3f", threshold));
@@ -680,7 +716,8 @@ public final class DashboardController implements AutoCloseable {
     }
 
     private void updateAlert() {
-        alerts.update(alertStatus, !audibleWarnings.isSelected(), volume.getValue() / 100);
+        var signal = AlertCoordinator.signal(alertStatus, currentAssessment);
+        alerts.update(signal, currentAssessment.notifications(), !audibleWarnings.isSelected(), volume.getValue() / 100);
     }
 
     private void updateAudioControls() {

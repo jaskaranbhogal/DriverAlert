@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <?import com.driveralert.ui.EarChart?>
+<?import com.driveralert.ui.FatigueAssessmentPanel?>
 <?import com.driveralert.ui.HeadPosePanel?>
 <?import com.driveralert.ui.PoseOverlay?>
 <?import javafx.geometry.Insets?>
@@ -91,6 +92,7 @@
             <Button fx:id="applyDetection" text="Apply" onAction="#applyDetectionSettings"/>
             <Button fx:id="resetDetection" text="Reset detection defaults" onAction="#resetDetectionSettings"/>
             <Button text="Head pose settings…" onAction="#showPoseSettings"/>
+            <Button text="Assessment settings…" onAction="#showAssessmentSettings"/>
         </FlowPane>
         <TitledPane text="Experimental fatigue settings" expanded="false">
             <FlowPane hgap="9" vgap="7">
@@ -231,6 +233,7 @@
                     <Label fx:id="fatigueCoverage" styleClass="muted" wrapText="true"/>
                 </VBox>
 
+                <FatigueAssessmentPanel fx:id="assessmentPanel"/>
                 <HeadPosePanel fx:id="posePanel"/>
                 <VBox fx:id="graphPanel" styleClass="panel,chart-panel" spacing="8" VBox.vgrow="ALWAYS">
                     <HBox alignment="CENTER_LEFT">

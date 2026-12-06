@@ -328,8 +328,22 @@
     -fx-background-color: #a7b9cb;
 }
 
-.pose-panel > *.content {
+.pose-panel > *.content, .assessment-panel > *.content {
     -fx-padding: 10;
+}
+
+.assessment-evidence {
+    -fx-background-color: #1b2937;
+    -fx-background-radius: 5;
+    -fx-padding: 6;
+}
+
+.assessment-panel .progress-bar > .track {
+    -fx-background-color: #243648;
+}
+
+.assessment-panel .progress-bar > .bar {
+    -fx-background-color: #80b6c5;
 }
 
 .titled-pane:focused > .title {

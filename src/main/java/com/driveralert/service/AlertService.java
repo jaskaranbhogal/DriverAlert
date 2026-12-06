@@ -1,5 +1,6 @@
 package com.driveralert.service;
 
+import com.driveralert.assessment.AlertCoordinator.Signal;
 import com.driveralert.model.DriverStatus;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
@@ -11,7 +12,7 @@ import javax.sound.sampled.Clip;
 import javax.sound.sampled.FloatControl;
 import javax.sound.sampled.LineUnavailableException;
 
-/** Plays one looping alarm while the effective detection state calls for it. */
+/** Runs direct and combined audio through one clip, with preemption and request coalescing. */
 public final class AlertService implements AutoCloseable {
     public enum AudioStatus { UNCHECKED, READY, FIXED_VOLUME, UNAVAILABLE }
 
@@ -19,11 +20,14 @@ public final class AlertService implements AutoCloseable {
         boolean open() throws LineUnavailableException;
         void setVolume(double volume);
         void start();
+        default void startCombined() { start(); }
         void stop();
         @Override void close();
     }
 
-    private record Request(boolean sounding, double volume) {}
+    private record Request(Signal signal, int episode, double volume) {
+        boolean sounding() { return signal != Signal.SILENT; }
+    }
 
     private static final System.Logger LOG = System.getLogger(AlertService.class.getName());
 
@@ -32,12 +36,14 @@ public final class AlertService implements AutoCloseable {
     private volatile AudioStatus audioStatus = AudioStatus.UNCHECKED;
 
     // Requests are coalesced without holding this lock during any device calls.
-    private Request requested = new Request(false, 0.65);
+    private Request requested = new Request(Signal.SILENT, 0, 0.65);
     private boolean scheduled;
     private boolean closed;
+    private int lastCombinedEpisode;
 
     // Used solely by the audio worker.
-    private boolean playing;
+    private Signal playing = Signal.SILENT;
+    private int playedEpisode;
     private boolean released;
 
     public AlertService() {
@@ -50,13 +56,29 @@ public final class AlertService implements AutoCloseable {
         this.worker = worker;
     }
 
-    public synchronized void update(DriverStatus status, boolean muted, double volume) {
+    public void update(DriverStatus status, boolean muted, double volume) {
+        Objects.requireNonNull(status);
+        update(status == DriverStatus.DROWSINESS_WARNING ? Signal.DIRECT_EAR : Signal.SILENT, 0, muted, volume);
+    }
+
+    public synchronized void beginSession() {
+        lastCombinedEpisode = 0;
+    }
+
+    public synchronized void update(Signal signal, int episode, boolean muted, double volume) {
         if (closed) {
             return;
         }
-        Objects.requireNonNull(status);
         double level = Double.isFinite(volume) ? Math.clamp(volume, 0, 1) : 0;
-        var next = new Request(status == DriverStatus.DROWSINESS_WARNING && !muted && level > 0, level);
+        Signal effective = muted || level == 0 ? Signal.SILENT : signal;
+        if (signal == Signal.COMBINED) {
+            boolean continuing = requested.signal() == Signal.COMBINED && requested.episode() == episode;
+            if (episode <= 0 || episode == lastCombinedEpisode && !continuing) {
+                effective = Signal.SILENT;
+            }
+            lastCombinedEpisode = episode;
+        }
+        var next = new Request(effective, effective == Signal.COMBINED ? episode : 0, level);
         if (!next.equals(requested)) {
             requested = next;
             schedule();
@@ -96,11 +118,11 @@ public final class AlertService implements AutoCloseable {
 
     private void apply(Request next) {
         try {
+            if (playing != Signal.SILENT && (playing != next.signal() || playedEpisode != next.episode())) {
+                playback.stop();
+                playing = Signal.SILENT;
+            }
             if (!next.sounding()) {
-                if (playing) {
-                    playback.stop();
-                    playing = false;
-                }
                 return;
             }
             if (audioStatus == AudioStatus.UNAVAILABLE) {
@@ -113,13 +135,18 @@ public final class AlertService implements AutoCloseable {
                 playback.setVolume(next.volume());
             }
             synchronized (this) {
-                if (closed || !requested.sounding()) {
+                if (closed || requested.signal() != next.signal() || requested.episode() != next.episode()) {
                     return;
                 }
             }
-            if (!playing) {
-                playback.start();
-                playing = true;
+            if (playing == Signal.SILENT) {
+                if (next.signal() == Signal.COMBINED) {
+                    playback.startCombined();
+                } else {
+                    playback.start();
+                }
+                playing = next.signal();
+                playedEpisode = next.episode();
             }
         } catch (LineUnavailableException | RuntimeException e) {
             audioStatus = AudioStatus.UNAVAILABLE;
@@ -133,7 +160,7 @@ public final class AlertService implements AutoCloseable {
             return;
         }
         released = true;
-        playing = false;
+        playing = Signal.SILENT;
         try {
             playback.close();
         } catch (RuntimeException e) {
@@ -186,6 +213,12 @@ public final class AlertService implements AutoCloseable {
         public void start() {
             clip.setFramePosition(0);
             clip.loop(Clip.LOOP_CONTINUOUSLY);
+        }
+
+        @Override
+        public void startCombined() {
+            clip.setFramePosition(0);
+            clip.loop(0);
         }
 
         @Override
