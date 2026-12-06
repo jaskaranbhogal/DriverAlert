@@ -21,6 +21,7 @@ public final class FrameAnnotator implements AutoCloseable {
     private final Scalar eyeColor = new Scalar(65, 197, 255, 0);
     private final Scalar mouthColor = new Scalar(245, 173, 102, 0);
     private final Point center = new Point();
+    private final Scalar phoneColor = new Scalar(180, 199, 239, 0);
 
     public void draw(Mat preview, RectVector faces, List<LandmarkDetector.Landmark> landmarks,
                      boolean showLandmarks, boolean showMouth) {
@@ -41,8 +42,28 @@ public final class FrameAnnotator implements AutoCloseable {
         }
     }
 
+    public void drawExtras(Mat frame, List<LandmarkDetector.Landmark> dense, boolean mesh, boolean iris,
+                           List<PhoneDetection> phones) {
+        if (mesh || iris) {
+            for (int i = 0; i < dense.size(); i++) {
+                if (i < 468 ? !mesh : !iris) continue;
+                var point = dense.get(i);
+                if (point == null) continue;
+                center.x(Math.round(point.x())).y(Math.round(point.y()));
+                circle(frame, center, i < 468 ? 1 : 2, i < 468 ? landmarkColor : eyeColor, FILLED, LINE_AA, 0);
+            }
+        }
+        for (var phone : phones) {
+            try (var box = new org.bytedeco.opencv.opencv_core.Rect((int) phone.left(), (int) phone.top(),
+                    (int) Math.ceil(phone.right() - phone.left()), (int) Math.ceil(phone.bottom() - phone.top()))) {
+                rectangle(frame, box, phoneColor, 2, LINE_AA, 0);
+            }
+        }
+    }
+
     @Override
     public void close() {
+        phoneColor.close();
         center.close();
         eyeColor.close();
         mouthColor.close();

@@ -9,6 +9,7 @@ import com.driveralert.model.FatigueAssessment;
 import com.driveralert.model.DetectionProfile.Mode;
 import com.driveralert.model.DriverStatus;
 import com.driveralert.model.FatigueSettings;
+import com.driveralert.model.DistractionReading;
 import com.driveralert.model.HeadPoseMetrics;
 import com.driveralert.model.MouthMetrics;
 import com.driveralert.model.SessionSummary;
@@ -30,6 +31,8 @@ import com.driveralert.ui.EarHistory;
 import com.driveralert.ui.HeadPosePanel;
 import com.driveralert.ui.PoseOverlay;
 import com.driveralert.ui.PoseSettingsDialog;
+import com.driveralert.ui.DistractionPanel;
+import com.driveralert.ui.VisionSettingsDialog;
 import com.driveralert.util.ImageConverter.Preview;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -62,6 +65,8 @@ public final class DashboardController implements AutoCloseable {
     private static final String CLOSURE = "Rolling eye closure";
     private static final String POSE = "Head pose";
     private static final String SCORE = "Fatigue score";
+    private static final String DISTRACTION = "Distraction score";
+    private static final String PHONE = "Phone confidence";
     private static final long CHART_INTERVAL = TimeUnit.MILLISECONDS.toNanos(100);
 
     @FXML private Pane dashboard;
@@ -100,6 +105,9 @@ public final class DashboardController implements AutoCloseable {
     @FXML private Pane thresholdLegend;
     @FXML private HeadPosePanel posePanel;
     @FXML private FatigueAssessmentPanel assessmentPanel;
+    @FXML private DistractionPanel distractionPanel;
+    @FXML private Label activeVisionProvider;
+    @FXML private Button visionSettingsButton;
     @FXML private PoseOverlay poseOverlay;
     @FXML private HBox overlayLegend;
     @FXML private HBox poseChartLegend;
@@ -159,6 +167,9 @@ public final class DashboardController implements AutoCloseable {
     private final EarHistory poseYaw = new EarHistory();
     private final EarHistory poseRoll = new EarHistory();
     private final EarHistory scoreHistory = new EarHistory();
+    private final EarHistory distractionHistory = new EarHistory();
+    private final EarHistory phoneHistory = new EarHistory();
+    private DistractionReading currentDistraction = DistractionReading.empty(0);
     private final AnimationTimer timer = new AnimationTimer() {
         @Override
         public void handle(long now) {
@@ -225,7 +236,8 @@ public final class DashboardController implements AutoCloseable {
         poseChartLegend.getChildren().add(HeadPosePanel.legend("Pitch", "Yaw", "Roll"));
         poseChartLegend.managedProperty().bind(poseChartLegend.visibleProperty());
         singleTraceLegend.managedProperty().bind(singleTraceLegend.visibleProperty());
-        chartSeries.getItems().setAll(EAR, MAR, CLOSURE, POSE, SCORE);
+        distractionPanel.connect(monitoring);
+        chartSeries.getItems().setAll(EAR, MAR, CLOSURE, POSE, SCORE, DISTRACTION, PHONE);
         chartSeries.setValue(EAR);
         chartSeries.valueProperty().addListener((observable, previous, selected) -> chartUpdatedAt = null);
         thresholdLegend.managedProperty().bind(thresholdLegend.visibleProperty());
@@ -355,6 +367,11 @@ public final class DashboardController implements AutoCloseable {
     }
 
     @FXML
+    private void showVisionSettings() {
+        VisionSettingsDialog.show(dashboard.getScene().getWindow(), monitoring);
+    }
+
+    @FXML
     private void showAssessmentSettings() {
         AssessmentSettingsDialog.show(dashboard.getScene().getWindow(), monitoring);
     }
@@ -363,7 +380,7 @@ public final class DashboardController implements AutoCloseable {
     private void showSummary() {
         var summary = monitoring.completedSummary();
         if (summary != null) {
-            SessionSummaryDialog.show(dashboard.getScene().getWindow(), summary);
+            SessionSummaryDialog.show(dashboard.getScene().getWindow(), summary, monitoring.completedRecord().distraction());
         }
     }
 
@@ -415,16 +432,33 @@ public final class DashboardController implements AutoCloseable {
             clearChangedEyeCharts(snapshot);
             var pose = snapshot.poseAt(now);
             currentAssessment = snapshot.assessmentAt(now);
+            currentDistraction = snapshot.distractionAt(now);
+            visionSettingsButton.setDisable(running || snapshot.state() == State.STARTING || snapshot.state() == State.STOPPING);
             if (running) {
                 observeCharts(detection);
                 observePoseChart(pose, detection);
                 observeAssessmentChart(currentAssessment, detection);
+                if (rendered != null && rendered.distraction().segment() != currentDistraction.segment()) {
+                    distractionHistory.breakTrace();
+                    phoneHistory.breakTrace();
+                }
+                long time = currentDistraction.timestamp();
+                long maxGap = detection.settings().maximumObservationGapMillis();
+                distractionHistory.observe(time, currentDistraction.score() == null ? Double.NaN
+                        : currentDistraction.score(), maxGap);
+                phoneHistory.observe(time, currentDistraction.phoneConfidence() == null ? Double.NaN
+                        : 100 * currentDistraction.phoneConfidence(), maxGap);
             } else if (rendered == null || snapshot.state() != rendered.state()) {
                 clearCharts();
             }
             renderSnapshot(snapshot, detection, stale, detectionStale);
             posePanel.update(pose, running, snapshot.source().isVideo());
             assessmentPanel.update(currentAssessment);
+            var vision = snapshot.visionAt(now);
+            distractionPanel.show(vision, currentDistraction, running, snapshot.source().isVideo());
+            activeVisionProvider.setText(vision.active() == null ? ""
+                    : vision.active() == com.driveralert.model.VisionSettings.Provider.MODERN
+                    ? "Vision · YuNet / Face Mesh" : "Vision · Haar / LBF");
             poseOverlay.update(pose.settings().showAxes() && pose.estimate().isPresent()
                     ? pose.estimate().get().axes() : null);
             rendered = snapshot;
@@ -481,6 +515,8 @@ public final class DashboardController implements AutoCloseable {
         poseYaw.clear();
         poseRoll.clear();
         scoreHistory.clear();
+        distractionHistory.clear();
+        phoneHistory.clear();
         chartUpdatedAt = null;
     }
 
@@ -550,6 +586,8 @@ public final class DashboardController implements AutoCloseable {
         poseYaw.expire(chartTime);
         poseRoll.expire(chartTime);
         scoreHistory.expire(chartTime);
+        distractionHistory.expire(chartTime);
+        phoneHistory.expire(chartTime);
         if (!showGraph.isSelected()) {
             return;
         }
@@ -558,7 +596,8 @@ public final class DashboardController implements AutoCloseable {
         chartLabel.setText(switch (series) {
             case MAR -> "MAR";
             case CLOSURE -> "Closure %";
-            case SCORE -> "Score / 100";
+            case SCORE, DISTRACTION -> "Score / 100";
+            case PHONE -> "Confidence %";
             default -> "Average EAR";
         });
         poseChartLegend.setVisible(POSE.equals(series));
@@ -573,6 +612,8 @@ public final class DashboardController implements AutoCloseable {
             case CLOSURE -> earChart.update(closureHistory, chartTime, Double.NaN, 100, true);
             case POSE -> earChart.updatePose(posePitch, poseYaw, poseRoll, chartTime);
             case SCORE -> earChart.update(scoreHistory, chartTime, Double.NaN, 100, false);
+            case DISTRACTION -> earChart.update(distractionHistory, chartTime, Double.NaN, 100, false);
+            case PHONE -> earChart.update(phoneHistory, chartTime, Double.NaN, 100, true);
             default -> {
                 double threshold = detection.settings().closureThreshold();
                 closureThreshold.setText(String.format(Locale.ROOT, "Closure %.3f", threshold));
@@ -668,7 +709,9 @@ public final class DashboardController implements AutoCloseable {
             case FAILED -> video ? "Video unavailable" : "Camera unavailable";
             case RUNNING -> video ? "Waiting for video frames" : "Waiting for camera frames";
         });
-        renderPreview(stale ? null : snapshot.preview());
+        var overlay = monitoring.visionSettings();
+        boolean advancedOverlay = overlay.denseOverlay() || overlay.irisOverlay() || overlay.phoneOverlay();
+        renderPreview(stale || detectionStale && advancedOverlay ? null : snapshot.preview());
     }
 
     private void renderInputControls(Snapshot snapshot, boolean running, boolean video) {
@@ -740,8 +783,15 @@ public final class DashboardController implements AutoCloseable {
     }
 
     private void updateAlert() {
-        var signal = AlertCoordinator.signal(alertStatus, currentAssessment);
-        alerts.update(signal, currentAssessment.notifications(), !audibleWarnings.isSelected(), volume.getValue() / 100);
+        var signal = AlertCoordinator.signal(alertStatus, currentAssessment, currentDistraction,
+                monitoring.distractionSettings().audio());
+        if (currentDistraction.warningActive()
+                && (signal == AlertCoordinator.Signal.DIRECT_EAR || signal == AlertCoordinator.Signal.COMBINED)) {
+            alerts.suppressDistraction(currentDistraction.warnings());
+        }
+        int episode = signal == AlertCoordinator.Signal.DISTRACTION
+                ? currentDistraction.warnings() : currentAssessment.notifications();
+        alerts.update(signal, episode, !audibleWarnings.isSelected(), volume.getValue() / 100);
     }
 
     private void updateAudioControls() {

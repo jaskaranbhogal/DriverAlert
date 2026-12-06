@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <?import com.driveralert.ui.EarChart?>
+<?import com.driveralert.ui.DistractionPanel?>
 <?import com.driveralert.ui.FatigueAssessmentPanel?>
 <?import com.driveralert.ui.HeadPosePanel?>
 <?import com.driveralert.ui.PoseOverlay?>
@@ -93,6 +94,7 @@
             <Button fx:id="resetDetection" text="Reset detection defaults" onAction="#resetDetectionSettings"/>
             <Button text="Head pose settings…" onAction="#showPoseSettings"/>
             <Button text="Assessment settings…" onAction="#showAssessmentSettings"/>
+            <Button fx:id="visionSettingsButton" text="Vision and distraction…" onAction="#showVisionSettings"/>
         </FlowPane>
         <TitledPane text="Experimental fatigue settings" expanded="false">
             <FlowPane hgap="9" vgap="7">
@@ -143,6 +145,7 @@
                     <Region HBox.hgrow="ALWAYS"/>
                     <Label fx:id="landmarkCount" styleClass="landmark-count"/>
                 </HBox>
+                <Label fx:id="activeVisionProvider" styleClass="muted" wrapText="true"/>
                 <HBox fx:id="overlayLegend" visible="false" managed="false"/>
                 <Label fx:id="errorMessage" styleClass="error-message" visible="false" wrapText="true"
                        maxWidth="Infinity" minHeight="-Infinity"/>
@@ -234,6 +237,7 @@
                 </VBox>
 
                 <FatigueAssessmentPanel fx:id="assessmentPanel"/>
+                <DistractionPanel fx:id="distractionPanel"/>
                 <HeadPosePanel fx:id="posePanel"/>
                 <VBox fx:id="graphPanel" styleClass="panel,chart-panel" spacing="8" VBox.vgrow="ALWAYS">
                     <HBox alignment="CENTER_LEFT">

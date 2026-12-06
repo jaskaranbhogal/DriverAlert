@@ -332,6 +332,22 @@
     -fx-padding: 10;
 }
 
+.advanced-vision-settings > .tab-header-area > .tab-header-background {
+    -fx-background-color: #1c2025;
+}
+
+.advanced-vision-settings .tab {
+    -fx-background-color: #273441;
+}
+
+.advanced-vision-settings .tab:selected {
+    -fx-background-color: #394859;
+}
+
+.advanced-vision-settings .tab-label {
+    -fx-text-fill: #dce1e6;
+}
+
 .assessment-evidence {
     -fx-background-color: #1b2937;
     -fx-background-radius: 5;
