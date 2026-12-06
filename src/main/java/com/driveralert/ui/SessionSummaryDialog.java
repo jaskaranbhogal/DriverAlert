@@ -9,7 +9,9 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 
@@ -20,9 +22,11 @@ public final class SessionSummaryDialog {
         var dialog = new Dialog<Void>();
         dialog.initOwner(owner);
         dialog.setTitle("DriverAlert · Session summary");
+        dialog.setResizable(true);
         var pane = dialog.getDialogPane();
         pane.getStylesheets().add(SessionSummaryDialog.class.getResource("/css/styles.css").toExternalForm());
-        pane.getStyleClass().add("summary-dialog");
+        pane.getStyleClass().add("session-summary");
+        pane.setMinWidth(380);
         pane.getButtonTypes().add(ButtonType.CLOSE);
 
         var profile = summary.profile();
@@ -34,7 +38,7 @@ public final class SessionSummaryDialog {
                 summary.thresholdsChanged() ? " · Detection settings changed during this session" : ""));
         thresholdLabel.getStyleClass().add("muted");
         thresholdLabel.setWrapText(true);
-        var grid = new GridPane(8, 8);
+        var grid = metricGrid();
         add(grid, "Session time", duration(OptionalLong.of(summary.wallMillis())));
         if (summary.source() == InputSource.Type.VIDEO) {
             add(grid, summary.estimatedMediaTiming() ? "Media span (estimated)" : "Media analyzed",
@@ -52,7 +56,7 @@ public final class SessionSummaryDialog {
         add(grid, "Unavailable tracking", duration(summary.unavailableTrackingMillis()));
         var fatigue = summary.fatigue();
         var events = fatigue.eyeEvents();
-        var advanced = new GridPane(8, 8);
+        var advanced = metricGrid();
         add(advanced, "Potential yawns", Integer.toString(fatigue.potentialYawns()));
         add(advanced, "Longest mouth opening", duration(fatigue.longestMouthOpeningMillis()));
         add(advanced, "Avg. completed blink", duration(events.averageBlinkMillis()));
@@ -69,7 +73,7 @@ public final class SessionSummaryDialog {
         var pose = summary.pose();
         var poseHeading = new Label("Head pose and orientation");
         poseHeading.getStyleClass().add("section-title");
-        var poseGrid = new GridPane(8, 8);
+        var poseGrid = metricGrid();
         add(poseGrid, "Potential nods", Integer.toString(pose.potentialNods()));
         add(poseGrid, "Sustained events", Integer.toString(pose.sustainedEvents()));
         add(poseGrid, "Sustained head turns", Integer.toString(pose.sustainedHeadTurns()));
@@ -93,25 +97,42 @@ public final class SessionSummaryDialog {
         add(poseGrid, "Neutral pose", pose.calibration().neutral().isPresent()
                 && pose.calibration().state() != com.driveralert.model.PoseCalibrationResult.State.SUCCEEDED
                 ? neutral + " · Prior active" : neutral);
-        var content = new VBox(12, heading, thresholdLabel, grid, fatigueHeading, advanced, poseHeading, poseGrid);
-        content.setPadding(new Insets(12));
+        var content = new VBox(16, heading, thresholdLabel, grid, fatigueHeading, advanced, poseHeading, poseGrid);
+        content.setPadding(new Insets(18));
+        content.getStyleClass().add("summary-content");
         var scroll = new ScrollPane(content);
+        scroll.getStyleClass().add("summary-scroll");
         scroll.setFitToWidth(true);
+        scroll.setPrefViewportWidth(510);
         scroll.setPrefViewportHeight(440);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         pane.setContent(scroll);
         dialog.show();
     }
 
+    private static GridPane metricGrid() {
+        var grid = new GridPane(8, 8);
+        for (int column = 0; column < 3; column++) {
+            var constraints = new ColumnConstraints();
+            constraints.setPercentWidth(100.0 / 3);
+            grid.getColumnConstraints().add(constraints);
+        }
+        return grid;
+    }
+
     private static void add(GridPane grid, String name, String value) {
         int index = grid.getChildren().size();
         var title = new Label(name);
         title.getStyleClass().add("metric-label");
+        title.setWrapText(true);
+        title.setMinHeight(Region.USE_PREF_SIZE);
         var metric = new Label(value);
         metric.getStyleClass().add("metric-value");
+        metric.setWrapText(true);
+        metric.setMinHeight(Region.USE_PREF_SIZE);
         var card = new VBox(title, metric);
         card.getStyleClass().add("metric");
-        card.setMinWidth(126);
+        card.setMinWidth(0);
         grid.add(card, index % 3, index / 3);
     }
 
