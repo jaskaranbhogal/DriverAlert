@@ -362,3 +362,70 @@
 .monitoring-viewport > .scroll-bar > .thumb {
     -fx-background-color: #3a5167;
 }
+
+.workspace > .tab-header-area {
+    -fx-padding: 7 18 0 18;
+}
+
+.tab-pane .tab-header-background {
+    -fx-background-color: #101c2a;
+}
+
+.tab-pane .tab {
+    -fx-background-color: #1b2a3a;
+    -fx-background-radius: 6 6 0 0;
+}
+
+.tab-pane .tab:selected {
+    -fx-background-color: #254258;
+    -fx-border-color: transparent transparent #63ddf4 transparent;
+}
+
+.tab-pane .tab .tab-label {
+    -fx-text-fill: #e8f2fa;
+    -fx-padding: 3 9;
+}
+
+.history-details {
+    -fx-background-color: #142130;
+    -fx-border-color: #2a3b4d;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-padding: 3;
+}
+
+.table-view, .table-view .column-header-background, .table-view .filler {
+    -fx-background-color: #142130;
+}
+
+.table-view .column-header {
+    -fx-background-color: #1b2a3a;
+    -fx-padding: 4 0;
+}
+
+.table-view .table-row-cell {
+    -fx-background: #101c2a;
+    -fx-background-color: -fx-background;
+    -fx-text-background-color: #e8f2fa;
+    -fx-table-cell-border-color: #25374a;
+}
+
+.table-view .table-row-cell:odd {
+    -fx-background: #172536;
+}
+
+.table-view .table-row-cell:selected {
+    -fx-background: #254963;
+}
+
+.table-view:focused .table-row-cell:selected {
+    -fx-background: #315e79;
+}
+
+.product-info, .product-info > .viewport {
+    -fx-background-color: #0d1621;
+}
+
+.product-info .panel {
+    -fx-alignment: top-left;
+}

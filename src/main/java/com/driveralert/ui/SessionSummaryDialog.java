@@ -30,7 +30,11 @@ public final class SessionSummaryDialog {
         pane.getStyleClass().add("session-summary");
         pane.setMinWidth(380);
         pane.getButtonTypes().add(ButtonType.CLOSE);
+        pane.setContent(content(summary));
+        dialog.show();
+    }
 
+    static ScrollPane content(SessionSummary summary) {
         var profile = summary.profile();
         var thresholds = profile.effective();
         var heading = new Label(summary.source() == InputSource.Type.VIDEO ? "Recorded video" : "Live webcam");
@@ -63,8 +67,10 @@ public final class SessionSummaryDialog {
         add(advanced, "Longest mouth opening", duration(fatigue.longestMouthOpeningMillis()));
         add(advanced, "Avg. completed blink", duration(events.averageBlinkMillis()));
         add(advanced, "Longest completed blink", duration(events.longestBlinkMillis()));
+        add(advanced, "Last completed blink", duration(events.lastCompletedBlinkMillis()));
         add(advanced, "Extended closures", Integer.toString(events.extendedClosures()));
         add(advanced, "Avg. completed closure", duration(events.averageCompletedClosureMillis()));
+        add(advanced, "Last completed closure", duration(events.lastCompletedClosureMillis()));
         add(advanced, "Longest observed closure", duration(events.longestObservedClosureMillis()));
         add(advanced, "Session-wide eye closure",
                 DashboardReadings.metric(true, fatigue.sessionEyeClosurePercent(), "%.1f%%"));
@@ -133,8 +139,7 @@ public final class SessionSummaryDialog {
         scroll.setPrefViewportWidth(510);
         scroll.setPrefViewportHeight(440);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        pane.setContent(scroll);
-        dialog.show();
+        return scroll;
     }
 
     private static String configuration(SessionSummary summary) {

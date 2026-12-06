@@ -4,3 +4,5 @@
 /.idea/
 *.iml
 .DS_Store
+/evaluation-data/local/
+/overnight-deliverables/

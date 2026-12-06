@@ -2,7 +2,11 @@
 set -euo pipefail
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-models="$root/models"
+if [[ $# -gt 1 ]]; then
+    echo "Usage: download-models.sh [destination-directory]" >&2
+    exit 2
+fi
+models=${1:-"$root/models"}
 mkdir -p -- "$models"
 
 if command -v sha256sum >/dev/null 2>&1; then

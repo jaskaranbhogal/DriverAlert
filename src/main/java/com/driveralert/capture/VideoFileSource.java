@@ -15,6 +15,7 @@ import org.bytedeco.opencv.opencv_core.Mat;
 public final class VideoFileSource implements FrameSource {
     private static final long MAX_PLAYBACK_PAUSE = TimeUnit.SECONDS.toNanos(1);
     private final Path path;
+    private final boolean paced;
     private FFmpegFrameGrabber grabber;
     private OpenCVFrameConverter.ToMat converter;
     private MediaTimeline timeline;
@@ -25,7 +26,12 @@ public final class VideoFileSource implements FrameSource {
     private long expectedFrames;
 
     public VideoFileSource(Path path) {
+        this(path, true);
+    }
+
+    public VideoFileSource(Path path, boolean paced) {
         this.path = Objects.requireNonNull(path);
+        this.paced = paced;
     }
 
     @Override
@@ -84,7 +90,7 @@ public final class VideoFileSource implements FrameSource {
             expectedFrames = grabber.getFormatContext().streams(decoded.streamIndex).nb_frames();
         }
         MediaTimeline.Position position = timeline.advance(decoded.timestamp);
-        if (delivered) {
+        if (delivered && paced) {
             long wait = Math.min(MAX_PLAYBACK_PAUSE, position.nanos() - lastPosition)
                     - (System.nanoTime() - deliveredAt);
             if (wait > 0) {

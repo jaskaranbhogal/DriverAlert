@@ -22,5 +22,21 @@ jobs:
       - name: Install OpenCV native runtime dependency
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk2.0-0t64
+          sudo apt-get install -y --no-install-recommends libgtk2.0-0t64 libgtk-3-0t64 xvfb xauth
       - run: ./mvnw -B -ntp clean verify
+      - name: Verify models and generate a synthetic recorded-video fixture
+        run: |
+          ./scripts/download-models.sh
+          ./scripts/evaluate.sh benchmark-fixture synthetic target/ci-fixtures 20
+      - name: Exercise recorded monitoring and session history on a virtual desktop
+        env:
+          JAVA_TOOL_OPTIONS: -Dprism.order=sw
+        run: xvfb-run -a -s "-screen 0 1280x900x24" ./scripts/smoke-gui.sh target/ci-fixtures/synthetic-640.mp4 target/gui-smoke
+      - name: Keep synthetic desktop screenshots for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-gui-smoke
+          path: |
+            target/gui-smoke/live-idle.png
+            target/gui-smoke/history-fixture.png
+          if-no-files-found: error

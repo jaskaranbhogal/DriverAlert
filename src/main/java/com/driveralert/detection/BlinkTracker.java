@@ -19,6 +19,7 @@ public final class BlinkTracker {
     private long longestBlinkNanos = -1;
     private long lastBlinkNanos = -1;
     private long longestClosureNanos = -1;
+    private long lastClosureNanos = -1;
 
     public BlinkTracker(MonitoringSettings settings) {
         updateSettings(settings);
@@ -38,6 +39,7 @@ public final class BlinkTracker {
     public void reopen(long closureNanos) {
         observeClosure(closureNanos);
         completedClosures++;
+        lastClosureNanos = closureNanos;
         totalClosureNanos += closureNanos;
         if (candidate && closureNanos >= minimumNanos && closureNanos <= maximumNanos) {
             count++;
@@ -89,5 +91,6 @@ public final class BlinkTracker {
         longestBlinkNanos = -1;
         lastBlinkNanos = -1;
         longestClosureNanos = -1;
+        lastClosureNanos = -1;
     }
 }

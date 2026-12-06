@@ -1,6 +1,6 @@
 # DriverAlert
 
-DriverAlert is a Java-based research prototype for real-time driver drowsiness detection. Jaskaran Bhogal and Dev Mondal are developing it for CSC311 – Advanced Programming.
+DriverAlert is a local Java desktop research prototype that tracks observable eye, mouth and head indicators in webcam feeds and recorded video. Jaskaran Bhogal and Dev Mondal developed it for CSC311 Advanced Programming. The current application identifies itself as `1.0.0-SNAPSHOT`.
 
 - Live webcam preview with frontal face detection, 68-point facial landmarks, and highlighted eye landmarks.
 - Session dashboard with left, right, and average Eye Aspect Ratio (EAR), blinks, continuous eye closure, warning events, processing FPS, and session duration.
@@ -10,10 +10,14 @@ DriverAlert is a Java-based research prototype for real-time driver drowsiness d
 - Rolling eye closure, inner-mouth tracking, potential yawns, blink duration and frequency, plus independent eye and mouth coverage.
 - Estimated 3D head pose, neutral calibration, potential nods, sustained orientation events, projected axes, and pose session statistics.
 - Explainable experimental fatigue score, independent evidence coverage, configurable notifications, and completed assessment summaries.
+- Optional local session history with searchable records, event timelines, historical charts, session comparison and CSV, JSON and HTML exports.
+- Reproducible detector evaluation and native benchmarks, plus an Apple Silicon macOS app-image build.
 
 Tracking requires one frontal face. Eye classification requires two valid eye measurements, and mouth tracking uses the inner-mouth contour. **Settings** controls the landmark overlay, EAR graph visibility, audible warnings, and volume on compatible audio devices.
 
-![DriverAlert dashboard with the camera off](docs/screenshots/dashboard-idle.png)
+![DriverAlert live dashboard from the earlier desktop verification](docs/screenshots/dashboard-idle.png)
+
+![Synthetic warning display from the earlier dashboard verification](docs/screenshots/dashboard-warning-fixture.png)
 
 ## Requirements
 
@@ -22,7 +26,7 @@ Tracking requires one frontal face. Eye classification requires two valid eye me
 - Bash, curl, and either `sha256sum` or `shasum` for model setup.
 - Internet access for the first Maven and model downloads. After setup, processing runs locally and can run offline.
 
-The Maven Wrapper installs Maven 3.9.11 on first use. The project uses JavaFX 25, JavaCV 1.5.12 with OpenCV 4.11.0, and JUnit Jupiter 5.13.4. Bytedeco supplies both Apple Silicon and Intel macOS native libraries. Use an arm64 JDK on Apple Silicon and an x86_64 JDK on Intel Macs. JavaCV's platform artifact downloads native libraries for several operating systems, so the first build may take a few minutes. The shell commands below target macOS and Linux. On Windows, use `mvnw.cmd` and follow the [model setup instructions](models/README.md).
+The Maven Wrapper installs Maven 3.9.11 on first use. The project uses JavaFX 25 with FXML and CSS, JavaCV 1.5.12 with OpenCV 4.11.0, Java Sound for alerts, Jackson for local JSON, and JUnit Jupiter 5.13.4. Bytedeco supplies both Apple Silicon and Intel macOS native libraries. Use an arm64 JDK on Apple Silicon and an x86_64 JDK on Intel Macs. JavaCV's platform artifact downloads native libraries for several operating systems, so the first build may take a few minutes. The shell commands below target macOS and Linux. On Windows, use `mvnw.cmd` and follow the [model setup instructions](models/README.md).
 
 ## Clone and run
 
@@ -46,6 +50,21 @@ Expand **Head pose** for relative angles, tracking quality, orientation and neut
 
 Expand **Fatigue assessment** to see the score or partial range, supporting evidence, and available weight. Select **Fatigue score** for the history trace, or open **Settings → Assessment settings…** to change scoring and combined notifications. [Stage 7 guide](docs/stage-7.md)
 
+## History, reports and research
+
+Open **Session history** after stopping webcam monitoring or finishing a clip. Choose **Save latest session** to retain it locally. Automatic saving starts off. Turning it on keeps future completed sessions on this device across restarts. Search and sort saved sessions, select a session to open its summary, filter events or inspect charts, and select multiple rows to compare. Comparison identifies settings differences that affect score interpretation. Choose the report format and destination in **Export**. [History and export details](docs/stage-8.md)
+
+```bash
+./scripts/evaluate.sh evaluate evaluation-data/manifests/synthetic-development.json target/research
+./scripts/evaluate.sh benchmark-fixture synthetic target/bench 20
+```
+
+These commands produce machine-readable and readable reports using a labeled development fixture. Use authorized stationary recordings and timestamped annotations for actual behavior experiments. [Evaluation protocol](docs/evaluation.md) · [Measured benchmarks](docs/benchmark-results.md)
+
+## Package for Apple Silicon
+
+Run `./scripts/package-macos.sh` with an arm64 JDK 25 to create `target/package/DriverAlert.app`. Install the verified models separately into the per-user DriverAlert directory. The build and bundled runtime were verified on Apple Silicon. [Installation and packaging limits](docs/packaging.md)
+
 ## Verify with a webcam
 
 1. On macOS, open **System Settings → Privacy & Security → Camera**. If prompted when first starting monitoring, grant access to the terminal or IDE that launched the app. After granting access, click **Start** again. Relaunch the terminal or IDE if macOS asks.
@@ -68,6 +87,10 @@ Run the webcam and audio acceptance checklist on a Mac while seated and stationa
 
 ## Documentation
 
+- [Stage 10 desktop release preparation and recorded demonstration](docs/stage-10.md)
+- [Stage 9 production evaluation and measured benchmarks](docs/stage-9.md)
+- [Stage 8 local session analytics and report exports](docs/stage-8.md)
+- [Architecture and lifecycle](docs/architecture.md)
 - [Stage 7 combined scoring, evidence and alerts](docs/stage-7.md)
 - [Stage 6 head pose, calibration, and orientation](docs/stage-6.md)
 - [Stage 5 fatigue indicators, settings, and verification](docs/stage-5.md)
@@ -80,6 +103,7 @@ Run the webcam and audio acceptance checklist on a Mac while seated and stationa
 - [Automated checks and webcam acceptance](docs/testing.md)
 - [Model setup](models/README.md)
 - [Third-party notices](THIRD_PARTY_NOTICES.md)
+- [Technical references](docs/references.md)
 
 ## Contributors
 
@@ -88,4 +112,4 @@ Run the webcam and audio acceptance checklist on a Mac while seated and stationa
 
 ## Limitations and privacy
 
-DriverAlert is an educational research prototype. Use it while stationary. Webcam frames are processed locally in memory and are neither saved nor transmitted.
+DriverAlert is an educational research prototype. Use it while seated and stationary. Webcam frames are processed locally in memory. Optional session history retains measurements, settings and events. The persisted schema excludes images, raw landmarks, audio and source paths. The combined score describes tracked indicators and provides no evidence of physiological fatigue or driving fitness. Lighting, pose, frame rate and occlusion affect tracking and event coverage.

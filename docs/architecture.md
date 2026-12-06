@@ -1,0 +1,32 @@
+# DriverAlert architecture
+
+```mermaid
+flowchart LR
+    Camera["Webcam or recorded video"] --> Vision["FFmpeg or OpenCV capture, Haar, LBF, solvePnP"]
+    Vision --> Analysis["Worker-owned observation pipeline"]
+    Analysis --> Snapshot["Immutable live snapshot"]
+    Analysis --> Analytics["Statistics and bounded timeline"]
+    Snapshot --> JavaFX["JavaFX dashboard and alert coordinator"]
+    Analytics --> History["Optional local history and exports"]
+    Replay["Synthetic post-vision fixture"] --> Analysis
+    Research["Recorded evaluation and benchmarks"] --> Camera
+```
+
+## Runtime boundaries
+
+| Area | Entry points and responsibilities |
+| --- | --- |
+| Capture and vision | `FrameSource` exposes native BGR frames and reliable source timestamps. `VideoFileSource` paces local playback by default. `MonitoringService` verifies models and owns capture, face detection, one landmark fit, pose geometry and preview conversion. |
+| Temporal analysis | `ObservationPipeline` runs `SessionAnalysis`, `PoseAnalysis`, `FatigueAssessmentEngine`, statistics and analytics. Settings enter through synchronized controls and apply at the next observation. The worker owns detector state and copies the BGRA preview before publication. |
+| Presentation and alerts | `DashboardController` polls one immutable snapshot and applies the watchdog when a camera stalls. Tabs reuse the same instance. `AlertCoordinator` gives direct EAR warnings priority and the Java Sound service owns playback. |
+| History | `SessionTimeline` observes all published worker frames before dashboard polling. `SessionRecord` snapshots the bounded collections at stop, EOF or failure. Existing summary callers see only completed sessions. `SessionHistoryService` serializes preference, repository and export operations on a dedicated worker. |
+| Reporting | `SessionExports` uses the same typed session record for structured JSON, CSV and local HTML. `SessionComparisonService` identifies incompatible configuration changes and calculates rates with a documented session-time denominator. |
+| Evaluation | `EvaluationRunner` operates on recorded inputs through `MonitoringService`. `ObservationReplay` injects synthetic inputs after geometric measurement through the same analysis component. Both use the production event timeline. |
+
+## Threading and persistence
+
+The capture worker releases native handles through try-with-resources before marking a session idle. JavaFX asks for camera shutdown without waiting on a native call. The background history executor finishes accepted writes during app shutdown, with a bounded wait for the monitoring worker to enqueue a final opt-in save. Time and statistics exclude invalid or excessively separated observations using existing detector continuity rules. Source-relative charts use explicit gaps and markers for lost continuity.
+
+JSON is validated at the storage boundary. A complete file is staged in the destination directory before publication. Data records may contain dates, calibration settings and status transitions, so review exports before sharing. History currently opens the saved local catalog together. Per-session sample and event limits constrain worker memory. A very large saved catalog can take longer to load and consumes more heap. Corrupt or unsupported files are skipped with a visible count.
+
+The primary resource review found one redundant native BGR preview buffer and full-frame copy. It was removed while retaining immutable BGRA snapshots. The existing native cleanup, alert priority and validity thresholds remain in the shared inspection and event path. [Measured cost](benchmark-results.md) · [Snapshot semantics](monitoring-contract.md)

@@ -3,7 +3,7 @@
 **Project:** DriverAlert — Real-Time Driver Drowsiness Detection Using Java and OpenCV  
 **Course:** CSC311 – Advanced Programming  
 **Contributors:** Jaskaran Bhogal and Dev Mondal  
-**Status** · Stage 7 adds an explainable combined fatigue assessment, independent direct EAR alerts and session analytics to the shared capture pipeline. See [Stage 7](stage-7.md) for scoring and verification. See [Stage 6](stage-6.md), [Stage 5](stage-5.md), and [Stage 4](stage-4.md) for implemented behavior and verification.
+**Status** · Stages 8–10 add optional session history, evaluation and Apple Silicon packaging. [History](stage-8.md) · [Research](stage-9.md) · [Release preparation](stage-10.md). Earlier implementation details are in [Stage 7](stage-7.md), [Stage 6](stage-6.md), [Stage 5](stage-5.md), and [Stage 4](stage-4.md).
 
 ## 1. Objective and scope
 
