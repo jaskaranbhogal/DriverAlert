@@ -3,12 +3,13 @@ package com.driveralert.assessment;
 import com.driveralert.model.AssessmentLevel;
 import com.driveralert.model.AssessmentSettings;
 import com.driveralert.model.DriverStatus;
+import com.driveralert.model.DistractionReading;
 import com.driveralert.model.FatigueAssessment;
 import java.util.concurrent.TimeUnit;
 
 /** Source-time notification episodes and precedence for the single playback worker. */
 public final class AlertCoordinator {
-    public enum Signal { SILENT, COMBINED, DIRECT_EAR }
+    public enum Signal { SILENT, DISTRACTION, COMBINED, DIRECT_EAR }
 
     private boolean issuedInEpisode;
     private boolean active;
@@ -45,6 +46,13 @@ public final class AlertCoordinator {
 
     boolean active() { return active; }
     int count() { return count; }
+
+    public static Signal signal(DriverStatus status, FatigueAssessment assessment,
+                                DistractionReading distraction, boolean distractionAudio) {
+        var priority = signal(status, assessment);
+        return priority == Signal.SILENT && distractionAudio && distraction.warningActive()
+                ? Signal.DISTRACTION : priority;
+    }
 
     public static Signal signal(DriverStatus status, FatigueAssessment assessment) {
         if (status == DriverStatus.DROWSINESS_WARNING) return Signal.DIRECT_EAR;
