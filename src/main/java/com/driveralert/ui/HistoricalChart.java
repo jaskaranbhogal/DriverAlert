@@ -22,6 +22,11 @@ final class HistoricalChart extends VBox {
                          ToLongFunction<SessionSample> segment) {}
     private enum Metric {
         SCORE("Fatigue score (points)", 0, 100, List.of(trace("Score", SessionSample::fatigueScore, SessionSample::assessmentSegment))),
+        DISTRACTION("Distraction score (points)", 0, 100, List.of(trace("Distraction",
+                s -> s.distraction() == null ? null : s.distraction().score(), HistoricalChart::distractionSegment))),
+        PHONE("Phone confidence (%)", 0, 100, List.of(trace("Phone confidence",
+                s -> s.distraction() == null || s.distraction().phoneConfidence() == null ? null
+                        : 100 * s.distraction().phoneConfidence(), HistoricalChart::distractionSegment))),
         EAR("EAR (ratio)", 0, .5, List.of(trace("EAR", SessionSample::ear, SessionSample::eyeSegment))),
         MAR("MAR (ratio)", 0, 1, List.of(trace("MAR", SessionSample::mar, SessionSample::mouthSegment))),
         CLOSURE("Rolling eye closure (%)", 0, 100, List.of(trace("Rolling closure", SessionSample::closurePercent, SessionSample::eyeSegment))),
@@ -88,6 +93,10 @@ final class HistoricalChart extends VBox {
         choice.valueProperty().addListener(observable -> draw());
         getChildren().addAll(choice, plot, cursor, details);
         draw();
+    }
+
+    private static long distractionSegment(SessionSample sample) {
+        return sample.distraction() == null ? 0 : sample.distraction().segment();
     }
 
     private static Trace trace(String label, Function<SessionSample, Double> value, ToLongFunction<SessionSample> segment) {

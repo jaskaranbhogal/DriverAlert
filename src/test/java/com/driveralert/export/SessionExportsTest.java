@@ -28,22 +28,33 @@ class SessionExportsTest {
 
     @Test
     void exportsEachFormatAndReportsDestinationFailures() throws IOException {
-        var first = record();
+        var first = record(true);
         var json = temporary.resolve("complete.json");
         SessionExports.write(json, SessionExports.Format.JSON, List.of(first));
         assertEquals(first, SessionSerializer.read(json));
+        assertTrue(Files.readString(json).contains("YOLOX-Nano"));
         for (var format : SessionExports.Format.values()) {
             Path path = temporary.resolve(format.name() + "." + format.extension());
             SessionExports.write(path, format, format == SessionExports.Format.COMPARISON
                     ? List.of(first, record()) : List.of(first));
             assertTrue(Files.size(path) > 50);
         }
+        assertTrue(Files.readString(temporary.resolve("SERIES.csv")).contains("Gaze direction"));
+        assertTrue(Files.readString(temporary.resolve("HTML.html")).contains("YOLOX-Nano"));
         assertThrows(IOException.class,
                 () -> SessionExports.write(temporary.resolve("missing/result.csv"), SessionExports.Format.SUMMARY, List.of(first)));
     }
 
     private static SessionRecord record() {
+        return record(false);
+    }
+
+    private static SessionRecord record(boolean advanced) {
         return new SessionTimeline(InputSource.Type.VIDEO, 0, defaults())
-                .finish(summary(1000), SessionRecord.Completion.END_OF_VIDEO);
+                .finish(summary(1000), SessionRecord.Completion.END_OF_VIDEO, advanced
+                        ? new com.driveralert.model.DistractionSummary("MODERN", "Face Mesh V2", "YOLOX-Nano",
+                        com.driveralert.model.GazeReading.Calibration.defaults(), .7, .9, .7, 10.0, 20.0,
+                        0, 0, 0, 2, 1, 0, 0, 12.0, 19.0,
+                        com.driveralert.model.DistractionSettings.defaults()) : null);
     }
 }

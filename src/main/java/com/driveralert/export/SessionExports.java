@@ -67,6 +67,7 @@ public final class SessionExports {
         result.put("Omitted chart boundaries (count)", session.omittedPrioritySamples());
         result.put("Sample interval at end (ms)", session.sampleIntervalMillis());
         flatten("Summary", SessionSerializer.tree(session.summary()), result);
+        flatten("Vision and distraction", SessionSerializer.tree(session.distraction()), result);
         flatten("Initial configuration", SessionSerializer.tree(session.initialConfiguration()), result);
         flatten("Final configuration", SessionSerializer.tree(session.finalConfiguration()), result);
         for (var indicator : com.driveralert.model.AssessmentEvidence.Indicator.values()) {
@@ -125,11 +126,16 @@ public final class SessionExports {
         CsvExporter.row(writer, List.of("Session ID", "Source time (ms)", "Fatigue score (points out of 100)",
                 "EAR (ratio)", "MAR (ratio)", "Rolling eye closure (%)", "Pitch (degrees)", "Yaw (degrees)",
                 "Roll (degrees)", "Tracking available", "Eye continuity segment", "Mouth continuity segment",
-                "Pose continuity segment", "Assessment continuity segment"));
+                "Pose continuity segment", "Assessment continuity segment", "Distraction score (points out of 100)",
+                "Gaze direction", "Phone status", "Phone confidence (fraction 0–1)", "Distraction continuity segment"));
         for (var point : record.samples()) {
+            var distraction = point.distraction();
             CsvExporter.row(writer, Arrays.asList(record.id(), point.timeMillis(), point.fatigueScore(), point.ear(),
                     point.mar(), point.closurePercent(), point.pitchDegrees(), point.yawDegrees(), point.rollDegrees(),
-                    point.tracking(), point.eyeSegment(), point.mouthSegment(), point.poseSegment(), point.assessmentSegment()));
+                    point.tracking(), point.eyeSegment(), point.mouthSegment(), point.poseSegment(), point.assessmentSegment(),
+                    distraction == null ? null : distraction.score(), distraction == null ? null : distraction.gaze(),
+                    distraction == null ? null : distraction.phone(), distraction == null ? null : distraction.phoneConfidence(),
+                    distraction == null ? null : distraction.segment()));
         }
     }
 
@@ -139,6 +145,7 @@ public final class SessionExports {
         for (var row : comparison.rows()) {
             var values = new LinkedHashMap<String, Object>();
             values.put("Scoring configurations equivalent", comparison.comparableScores());
+            values.put("Distraction configurations equivalent", comparison.comparableDistraction());
             values.put("Interpretation", "Experimental observed indicators. Educational use.");
             values.put("Direct EAR warnings per session minute", row.earWarningsPerMinute());
             values.put("Potential yawns per session minute", row.yawnsPerMinute());

@@ -3,6 +3,7 @@ package com.driveralert.analytics;
 import com.driveralert.model.AssessmentEvidence.Indicator;
 import com.driveralert.model.AssessmentSettings;
 import com.driveralert.model.DetectionProfile;
+import com.driveralert.model.DistractionSummary;
 import com.driveralert.model.FatigueSettings;
 import com.driveralert.model.HeadPoseSettings;
 import com.driveralert.model.PoseAngles;
@@ -18,8 +19,8 @@ public record SessionRecord(int schemaVersion, String applicationVersion, UUID i
                             Completion completion, SessionSummary summary, Configuration initialConfiguration,
                             Configuration finalConfiguration, List<SessionEvent> events, List<SessionSample> samples,
                             long omittedEvents, long omittedPrioritySamples, long sampleIntervalMillis,
-                            Map<Indicator, Double> averageContributionPoints) {
-    public static final int SCHEMA_VERSION = 1;
+                            Map<Indicator, Double> averageContributionPoints, DistractionSummary distraction) {
+    public static final int SCHEMA_VERSION = 2;
     public static final int MAX_EVENTS = 8_192;
     public static final int MAX_SAMPLES = 12_000;
     public enum Completion { STOPPED, END_OF_VIDEO, FAILED }
@@ -35,6 +36,16 @@ public record SessionRecord(int schemaVersion, String applicationVersion, UUID i
                 throw new IllegalArgumentException("Neutral angles must be finite.");
             }
         }
+    }
+
+    public SessionRecord(int schemaVersion, String applicationVersion, UUID id, String startedAt,
+                         Completion completion, SessionSummary summary, Configuration initialConfiguration,
+                         Configuration finalConfiguration, List<SessionEvent> events, List<SessionSample> samples,
+                         long omittedEvents, long omittedPrioritySamples, long sampleIntervalMillis,
+                         Map<Indicator, Double> averageContributionPoints) {
+        this(schemaVersion, applicationVersion, id, startedAt, completion, summary, initialConfiguration,
+                finalConfiguration, events, samples, omittedEvents, omittedPrioritySamples, sampleIntervalMillis,
+                averageContributionPoints, null);
     }
 
     public SessionRecord {

@@ -3,6 +3,7 @@ package com.driveralert.ui;
 import com.driveralert.capture.InputSource;
 import com.driveralert.model.AssessmentEvidence.Indicator;
 import com.driveralert.model.AssessmentLevel;
+import com.driveralert.model.DistractionSummary;
 import com.driveralert.model.SessionSummary;
 import java.util.Locale;
 import java.util.OptionalLong;
@@ -21,6 +22,10 @@ public final class SessionSummaryDialog {
     private SessionSummaryDialog() {}
 
     public static void show(Window owner, SessionSummary summary) {
+        show(owner, summary, null);
+    }
+
+    public static void show(Window owner, SessionSummary summary, DistractionSummary distraction) {
         var dialog = new Dialog<Void>();
         dialog.initOwner(owner);
         dialog.setTitle("DriverAlert · Session summary");
@@ -30,11 +35,15 @@ public final class SessionSummaryDialog {
         pane.getStyleClass().add("session-summary");
         pane.setMinWidth(380);
         pane.getButtonTypes().add(ButtonType.CLOSE);
-        pane.setContent(content(summary));
+        pane.setContent(content(summary, distraction));
         dialog.show();
     }
 
     static ScrollPane content(SessionSummary summary) {
+        return content(summary, null);
+    }
+
+    static ScrollPane content(SessionSummary summary, DistractionSummary distraction) {
         var profile = summary.profile();
         var thresholds = profile.effective();
         var heading = new Label(summary.source() == InputSource.Type.VIDEO ? "Recorded video" : "Live webcam");
@@ -131,6 +140,33 @@ public final class SessionSummaryDialog {
         configuration.getStyleClass().add("muted");
         var content = new VBox(16, heading, thresholdLabel, grid, fatigueHeading, advanced, poseHeading, poseGrid,
                 assessmentHeading, assessmentGrid, configuration);
+        var visionHeading = new Label("Vision and distraction");
+        visionHeading.getStyleClass().add("section-title");
+        var visionGrid = metricGrid();
+        if (distraction == null) {
+            add(visionGrid, "Historical measures", "Unavailable");
+        } else {
+            add(visionGrid, "Vision provider", distraction.provider() == null ? "Unavailable" : distraction.provider());
+            add(visionGrid, "Face model version", distraction.modelVersion());
+            add(visionGrid, "Phone model version", distraction.phoneModelVersion() == null
+                    ? "Unavailable" : distraction.phoneModelVersion());
+            add(visionGrid, "Gaze calibration", distraction.gazeCalibration().state().name());
+            add(visionGrid, "Gaze coverage", coverage(distraction.gazeCoverage()));
+            add(visionGrid, "Object coverage", coverage(distraction.objectCoverage()));
+            add(visionGrid, "Full score coverage", coverage(distraction.fullCoverage()));
+            add(visionGrid, "Mean distraction score", number(distraction.averageScore(), "%.1f / 100"));
+            add(visionGrid, "Peak distraction score", number(distraction.maximumScore(), "%.1f / 100"));
+            add(visionGrid, "Gaze-away events", Integer.toString(distraction.gazeEvents()));
+            add(visionGrid, "Downward gaze events", Integer.toString(distraction.downEvents()));
+            add(visionGrid, "Orientation events", Integer.toString(distraction.orientationEvents()));
+            add(visionGrid, "Positive phone observations", Integer.toString(distraction.phoneObservations()));
+            add(visionGrid, "Sustained phone episodes", Integer.toString(distraction.phoneEvents()));
+            add(visionGrid, "Potential phone-related events", Integer.toString(distraction.relatedEvents()));
+            add(visionGrid, "Distraction warnings", Integer.toString(distraction.warnings()));
+            add(visionGrid, "Face processing mean", number(distraction.meanFaceMillis(), "%.1f ms"));
+            add(visionGrid, "Object inference mean", number(distraction.meanObjectMillis(), "%.1f ms"));
+        }
+        content.getChildren().addAll(visionHeading, visionGrid);
         content.setPadding(new Insets(18));
         content.getStyleClass().add("summary-content");
         var scroll = new ScrollPane(content);
@@ -140,6 +176,14 @@ public final class SessionSummaryDialog {
         scroll.setPrefViewportHeight(440);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         return scroll;
+    }
+
+    private static String coverage(Double value) {
+        return number(value == null ? null : value * 100, "%.1f%%");
+    }
+
+    private static String number(Double value, String format) {
+        return value == null ? "Unavailable" : DashboardReadings.metric(true, value, format);
     }
 
     private static String configuration(SessionSummary summary) {

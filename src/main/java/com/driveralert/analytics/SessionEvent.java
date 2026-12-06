@@ -6,7 +6,7 @@ import java.util.UUID;
 
 public record SessionEvent(UUID id, Type type, long timeMillis, Long durationMillis, State state,
                            Map<String, Double> measurements, String detail, SessionRecord.Configuration configuration) {
-    public enum Category { EYES, MOUTH, POSE, ASSESSMENT, TRACKING, CONFIGURATION }
+    public enum Category { EYES, MOUTH, POSE, ASSESSMENT, TRACKING, CONFIGURATION, DISTRACTION }
     public enum State { COMPLETED, CONFIRMED, INTERRUPTED, TRANSITION }
     public enum Type {
         BLINK(Category.EYES, "Completed blink"),
@@ -22,6 +22,13 @@ public record SessionEvent(UUID id, Type type, long timeMillis, Long durationMil
         TRACKING_RECOVERED(Category.TRACKING, "Reliable eye observation resumed"),
         EAR_CALIBRATION(Category.CONFIGURATION, "Personalized EAR calibration completed"),
         POSE_CALIBRATION(Category.CONFIGURATION, "Neutral pose calibration completed"),
+        GAZE_AWAY(Category.DISTRACTION, "Sustained gaze deviation"),
+        GAZE_DOWN(Category.DISTRACTION, "Sustained downward gaze"),
+        DISTRACTION_ORIENTATION(Category.DISTRACTION, "Sustained head deviation"),
+        SUSTAINED_PHONE(Category.DISTRACTION, "Sustained visible phone"),
+        PHONE_RELATED(Category.DISTRACTION, "Potential phone-related distraction"),
+        DISTRACTION_WARNING(Category.DISTRACTION, "Experimental distraction warning"),
+        GAZE_CALIBRATION(Category.CONFIGURATION, "Forward gaze calibration completed"),
         SETTINGS_CHANGED(Category.CONFIGURATION, "Applied detection configuration changed");
 
         private final Category category;

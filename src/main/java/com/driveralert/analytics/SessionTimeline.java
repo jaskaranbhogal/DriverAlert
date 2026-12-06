@@ -1,5 +1,9 @@
 package com.driveralert.analytics;
 
+import com.driveralert.model.DistractionReading;
+import com.driveralert.model.DistractionSummary;
+import com.driveralert.model.GazeReading;
+
 import com.driveralert.analytics.SessionEvent.State;
 import com.driveralert.analytics.SessionEvent.Type;
 import com.driveralert.analytics.SessionRecord.Configuration;
@@ -41,6 +45,7 @@ public final class SessionTimeline {
     private MonitoringResult previous;
     private FatigueAssessment previousAssessment;
     private HeadPoseMetrics previousPose;
+    private DistractionReading previousDistraction;
     private CalibrationService.State earCalibration = CalibrationService.State.IDLE;
     private long previousTime;
     private Boolean tracked;
@@ -63,10 +68,16 @@ public final class SessionTimeline {
 
     public void observe(EyeMetrics rawEyes, MonitoringResult reading, CalibrationService.Progress calibration,
                         HeadPoseMetrics pose, FatigueAssessment assessment, Configuration applied) {
+        observe(rawEyes, reading, calibration, pose, assessment, applied, null);
+    }
+
+    public void observe(EyeMetrics rawEyes, MonitoringResult reading, CalibrationService.Progress calibration,
+                        HeadPoseMetrics pose, FatigueAssessment assessment, Configuration applied,
+                        DistractionReading distraction) {
         long nanos = rawEyes.timestampNanos();
         long time = Math.max(previousTime, millis(source == InputSource.Type.VIDEO ? nanos : nanos - origin));
         boolean settingsChanged = !configuration.equals(applied);
-        boolean hadEvents = false;
+        boolean hadEvents = captureDistraction(distraction, time);
 
         if (settingsChanged) {
             add(Type.SETTINGS_CHANGED, time, null, State.TRANSITION, Map.of(), "", applied);
@@ -167,7 +178,8 @@ public final class SessionTimeline {
                 tracking ? finite(reading.eyeMetrics().averageEAR()) : null, finite(fatigue.mouth().mar()),
                 finite(fatigue.rollingClosurePercent()), angles == null ? null : angles.pitch(),
                 angles == null ? null : angles.yaw(), angles == null ? null : angles.roll(), tracking,
-                fatigue.eyeSegment(), fatigue.mouthSegment(), pose.segment(), assessment.segment());
+                fatigue.eyeSegment(), fatigue.mouthSegment(), pose.segment(), assessment.segment(), distraction == null ? null : new SessionSample.Distraction(distraction.score(),
+                        distraction.gaze().direction(), distraction.phone(), distraction.phoneConfidence(), distraction.segment()));
         boolean edge = lastSample == null || differentAvailability(lastSample, sample);
         if ((edge || hadEvents) && lastSample != null) {
             retainBoundary(lastSample);
@@ -194,6 +206,32 @@ public final class SessionTimeline {
         previousTime = time;
     }
 
+    private boolean captureDistraction(DistractionReading next, long time) {
+        if (next == null) return false;
+        var old = previousDistraction == null ? DistractionReading.empty(0) : previousDistraction;
+        previousDistraction = next;
+        long count = next.gazeEvents() + next.downEvents() + next.orientationEvents() + next.phoneEvents()
+                + next.relatedEvents() + next.warnings();
+        long oldCount = old.gazeEvents() + old.downEvents() + old.orientationEvents() + old.phoneEvents()
+                + old.relatedEvents() + old.warnings();
+        if (next.gazeEvents() > old.gazeEvents()) add(Type.GAZE_AWAY, time, next.gazeMillis(),
+                State.CONFIRMED, Map.of(), next.gaze().direction().name(), null);
+        if (next.downEvents() > old.downEvents()) add(Type.GAZE_DOWN, time, null, State.CONFIRMED, Map.of(), "", null);
+        if (next.orientationEvents() > old.orientationEvents()) add(Type.DISTRACTION_ORIENTATION,
+                time, next.orientationMillis(), State.CONFIRMED, Map.of(), "", null);
+        if (next.phoneEvents() > old.phoneEvents()) add(Type.SUSTAINED_PHONE, time, next.phoneMillis(),
+                State.CONFIRMED, Map.of(), "", null);
+        if (next.relatedEvents() > old.relatedEvents()) add(Type.PHONE_RELATED, time, null,
+                State.CONFIRMED, Map.of(), "", null);
+        if (next.warnings() > old.warnings()) add(Type.DISTRACTION_WARNING, time, null,
+                State.CONFIRMED, Map.of("score", next.score()), "", null);
+        boolean calibrated = next.gaze().calibration().state() == GazeReading.CalibrationState.CALIBRATED
+                && old.gaze().calibration().state() != GazeReading.CalibrationState.CALIBRATED;
+        if (calibrated) add(Type.GAZE_CALIBRATION, time, null, State.COMPLETED,
+                Map.of("neutralX", next.gaze().calibration().neutralX(), "neutralY", next.gaze().calibration().neutralY()), "", null);
+        return count != oldCount || calibrated;
+    }
+
     private static boolean differentAvailability(SessionSample a, SessionSample b) {
         return a.tracking() != b.tracking() || a.eyeSegment() != b.eyeSegment()
                 || a.mouthSegment() != b.mouthSegment() || a.poseSegment() != b.poseSegment()
@@ -201,7 +239,10 @@ public final class SessionTimeline {
                 || (a.ear() == null) != (b.ear() == null) || (a.mar() == null) != (b.mar() == null)
                 || (a.closurePercent() == null) != (b.closurePercent() == null)
                 || (a.pitchDegrees() == null) != (b.pitchDegrees() == null)
-                || (a.fatigueScore() == null) != (b.fatigueScore() == null);
+                || (a.fatigueScore() == null) != (b.fatigueScore() == null)
+                || a.distraction() != null && b.distraction() != null
+                && (a.distraction().segment() != b.distraction().segment()
+                || (a.distraction().score() == null) != (b.distraction().score() == null));
     }
 
     private void retainBoundary(SessionSample sample) {
@@ -259,6 +300,11 @@ public final class SessionTimeline {
     }
 
     public SessionRecord finish(SessionSummary summary, SessionRecord.Completion completion) {
+        return finish(summary, completion, null);
+    }
+
+    public SessionRecord finish(SessionSummary summary, SessionRecord.Completion completion,
+                                DistractionSummary distraction) {
         if (extendedIndex >= 0) {
             closeExtended(State.INTERRUPTED, previous.eyeClosureMillis());
         }
@@ -275,7 +321,7 @@ public final class SessionTimeline {
         }
         return new SessionRecord(SessionRecord.SCHEMA_VERSION, AppVersion.current(), id, startedAt, completion,
                 summary, initial, configuration, events, samples.stream().map(Point::sample).toList(),
-                omittedEvents, omittedPrioritySamples, interval, contributions);
+                omittedEvents, omittedPrioritySamples, interval, contributions, distraction);
     }
 
     private static Map<String, Double> assessmentValues(FatigueAssessment assessment) {
