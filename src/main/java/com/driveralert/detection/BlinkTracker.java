@@ -17,6 +17,7 @@ public final class BlinkTracker {
     private double totalBlinkNanos;
     private double totalClosureNanos;
     private long longestBlinkNanos = -1;
+    private long lastBlinkNanos = -1;
     private long longestClosureNanos = -1;
 
     public BlinkTracker(MonitoringSettings settings) {
@@ -41,6 +42,7 @@ public final class BlinkTracker {
         if (candidate && closureNanos >= minimumNanos && closureNanos <= maximumNanos) {
             count++;
             totalBlinkNanos += closureNanos;
+            lastBlinkNanos = closureNanos;
             longestBlinkNanos = Math.max(longestBlinkNanos, closureNanos);
         }
         cancelClosure();
@@ -56,7 +58,8 @@ public final class BlinkTracker {
 
     public EyeEventStatistics statistics() {
         return new EyeEventStatistics(average(totalBlinkNanos, count), duration(longestBlinkNanos),
-                extendedCount, average(totalClosureNanos, completedClosures), duration(longestClosureNanos));
+                extendedCount, average(totalClosureNanos, completedClosures), duration(longestClosureNanos),
+                duration(lastBlinkNanos));
     }
 
     private static OptionalLong average(double nanos, int count) {
@@ -84,6 +87,7 @@ public final class BlinkTracker {
         totalBlinkNanos = 0;
         totalClosureNanos = 0;
         longestBlinkNanos = -1;
+        lastBlinkNanos = -1;
         longestClosureNanos = -1;
     }
 }
