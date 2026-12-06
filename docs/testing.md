@@ -60,3 +60,28 @@ The deterministic tests cover irregular observation timing, interval clipping, t
 2. Compare the contribution bars and supporting measurements to the [worked examples](stage-7.md#exact-scoring). Move out of view and verify the live score clears and the chart trace breaks. Use a recording or synthetic test to check that valid eye evidence can persist when only mouth or pose tracking is unavailable.
 3. While stationary and with an observer, check that a prolonged eye closure triggers the established EAR warning during warm-up or partial evidence. For combined notification transitions, use the deterministic tests or a consented recording. If testing combined audio, enable it explicitly, exercise mute and volume, and check that direct EAR audio takes priority.
 4. Change weights or window settings, verify invalid weights are rejected, and confirm the score trace restarts after an accepted edit. Check that either calibration suppresses combined scoring. Stop or finish the clip and inspect mean, maximum, coverage, time by state, and the separate warning counts. Replay to check fresh live state. [Stage 7 limitations](stage-7.md#verification-and-limitations)
+
+## Stages 8–10 verification
+
+The final local Maven suite passed 186 tests with zero failures, errors, or skips. Run `./mvnw clean compile`, `./mvnw clean test`, `./mvnw -B clean verify`, and `./mvnw -o -B verify` after dependencies are cached. These exercise existing detection and lifecycle behavior, versioned history validation and restart, atomic failures, timestamped events, retention, missing data, CSV/JSON output and matching and benchmark arithmetic.
+
+The opt-in graphical test covers the compact layout, generated video through EOF, switching tabs while capture continues, explicit saving, timeline and chart selection, replay, Stop and JavaFX shutdown. On a graphical desktop, run
+
+```bash
+./scripts/evaluate.sh benchmark-fixture synthetic target/fixtures 20
+./scripts/smoke-gui.sh target/fixtures/synthetic-640.mp4 target/gui-smoke
+```
+
+The test uses a fresh directory per run and saves application-only screenshots of its synthetic session. GitHub CI runs this check on a virtual display. On the managed Mac, both the Maven and packaged launch attempts hit an unavailable graphical desktop. The packaged Java runtime completed the generated clip in headless mode. [Benchmark results](benchmark-results.md) · [Packaging verification](packaging.md)
+
+### Stationary physical acceptance still pending
+
+| Check | What to observe |
+| --- | --- |
+| Permission and capture | Grant permission to the appropriate bundle or terminal. Start, stop, restart and close while connected. Confirm the indicator turns off after release. |
+| EAR and neutral calibration | Face forward in even light. Verify successful EAR and stable neutral calibration at the supported minimum and at a lower frame rate. Confirm the feedback for an attempt with insufficient samples or valid coverage. |
+| Natural behavior | Observe natural blinks, seated closure through caution and warning, a possible yawn, head turns and a controlled potential nod. Verify the output reflects the actual observations. |
+| Audio | Confirm a physical speaker plays the direct alert and separately the opt-in combined tone. Verify direct EAR priority, mute, volume and Stop. |
+| Low FPS and interruption | Briefly step out of view and recover. Confirm the preview and warning expire appropriately, metrics show gaps and the history captures transitions. |
+| Sustained operation | Monitor for a longer stationary session, review host memory and frame time, then release the source and replay the same video. Observe file and device cleanup. |
+| Desktop interaction | Verify minimum-size layout on macOS, file chooser cancel/retry, export destination errors, destructive confirmations, keyboard focus and Finder launch. |

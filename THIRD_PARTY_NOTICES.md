@@ -8,3 +8,5 @@ DriverAlert uses JavaFX and Bytedeco's JavaCV and OpenCV packages through Maven.
 - **LBF Facemark** (`lbfmodel.yaml`) is downloaded from the GSOC2017 repository maintained by `kurnianggoro`. Redistribution permissions for the pretrained weights and rights associated with their training data are unconfirmed. The model remains an upstream download for local setup. [Pinned GSOC2017 source](https://github.com/kurnianggoro/GSOC2017/blob/7523caa8539ef58c5f4132bf99b13c617fbb58df/data/lbfmodel.yaml).
 
 Neither download is bundled with DriverAlert. The [model setup page](models/README.md) records the exact upstream revisions and hashes.
+
+Session JSON serialization uses Jackson's core, databind and JDK 8 datatype modules under the Apache License 2.0. Dependency JARs include their respective notices. [Jackson project](https://github.com/FasterXML/jackson)

@@ -13,6 +13,8 @@ import com.driveralert.model.HeadPoseMetrics;
 import com.driveralert.model.MouthMetrics;
 import com.driveralert.model.SessionSummary;
 import com.driveralert.ui.SessionSummaryDialog;
+import com.driveralert.ui.SessionHistoryView;
+import com.driveralert.storage.AppData;
 import com.driveralert.model.MonitoringResult;
 import com.driveralert.service.AlertService;
 import com.driveralert.service.AlertService.AudioStatus;
@@ -147,7 +149,7 @@ public final class DashboardController implements AutoCloseable {
     private DetectionProfile savedCalibration;
     private SessionSummary displayedSummary;
 
-    private final MonitoringService monitoring = new MonitoringService(com.driveralert.storage.AppData.modelDirectory());
+    private final MonitoringService monitoring = new MonitoringService(AppData.modelDirectory());
     private final AlertService alerts = new AlertService();
     private final DashboardReadings readings = new DashboardReadings();
     private final EarHistory history = new EarHistory();
@@ -176,7 +178,7 @@ public final class DashboardController implements AutoCloseable {
     private Preview shownPreview;
     private java.util.function.BooleanSupplier liveViewSelected = () -> true;
 
-    public void connectHistory(com.driveralert.ui.SessionHistoryView history,
+    public void connectHistory(SessionHistoryView history,
                                java.util.function.BooleanSupplier liveViewSelected) {
         this.liveViewSelected = liveViewSelected;
         history.setLatestSession(monitoring::completedRecord);
@@ -195,6 +197,14 @@ public final class DashboardController implements AutoCloseable {
                 () -> (previewPane.getHeight() - preview.getLayoutBounds().getHeight()) / 2,
                 previewPane.heightProperty(), preview.layoutBoundsProperty()));
         errorMessage.managedProperty().bind(errorMessage.visibleProperty());
+        calibrateButton.setTooltip(new javafx.scene.control.Tooltip(
+                "Face the camera and keep your eyes naturally open for five seconds."));
+        chartSeries.setTooltip(new javafx.scene.control.Tooltip(
+                "Choose EAR, mouth opening, rolling eye closure, head pose or experimental fatigue score."));
+        settingsButton.setTooltip(new javafx.scene.control.Tooltip(
+                "Adjust overlays, alerts and experimental thresholds."));
+        summaryButton.setTooltip(new javafx.scene.control.Tooltip(
+                "Review the latest completed session. Save it from Session history."));
         settingsPanel.visibleProperty().bind(settingsButton.selectedProperty());
         settingsPanel.managedProperty().bind(settingsPanel.visibleProperty());
         var compact = PseudoClass.getPseudoClass("compact");
@@ -280,9 +290,13 @@ public final class DashboardController implements AutoCloseable {
                 new FileChooser.ExtensionFilter("All files", "*.*"));
         var chosen = chooser.showOpenDialog(dashboard.getScene().getWindow());
         if (chosen != null) {
-            monitoring.selectSource(InputSource.video(chosen.toPath()));
-            refresh();
+            openVideo(chosen.toPath());
         }
+    }
+
+    public void openVideo(Path video) {
+        monitoring.selectSource(InputSource.video(video));
+        refresh();
     }
 
     @FXML
@@ -647,7 +661,7 @@ public final class DashboardController implements AutoCloseable {
         errorMessage.setText(error);
         errorMessage.setVisible(!error.isEmpty());
         previewPlaceholder.setText(switch (state) {
-            case IDLE -> video ? "Ready to play video" : "Camera is off";
+            case IDLE -> video ? "Choose Play video to analyze this recording" : "Choose Start for webcam monitoring, or open a video";
             case COMPLETED -> "Video completed";
             case STARTING -> video ? "Opening video…" : "Opening camera…";
             case STOPPING -> video ? "Closing video…" : "Releasing camera…";
@@ -740,6 +754,10 @@ public final class DashboardController implements AutoCloseable {
         };
         audioNote.setText(note);
         audioNote.setVisible(!note.isEmpty());
+    }
+
+    public java.util.concurrent.CompletableFuture<Void> whenMonitoringIdle() {
+        return monitoring.whenIdle();
     }
 
     @Override

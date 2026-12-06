@@ -421,3 +421,11 @@
 .table-view:focused .table-row-cell:selected {
     -fx-background: #315e79;
 }
+
+.product-info, .product-info > .viewport {
+    -fx-background-color: #0d1621;
+}
+
+.product-info .panel {
+    -fx-alignment: top-left;
+}

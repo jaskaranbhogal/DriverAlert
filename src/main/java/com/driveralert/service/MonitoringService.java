@@ -38,6 +38,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -182,6 +183,7 @@ public final class MonitoringService implements AutoCloseable {
     private boolean stopRequested;
     private boolean closed;
     private Thread worker;
+    private CompletableFuture<Void> idle = CompletableFuture.completedFuture(null);
 
     public MonitoringService(Path modelDirectory) {
         this(modelDirectory, MonitoringSettings.defaults());
@@ -214,6 +216,7 @@ public final class MonitoringService implements AutoCloseable {
             return false;
         }
         active = true;
+        idle = new CompletableFuture<>();
         stopRequested = false;
         control = new Control(control.profile(), control.fatigue(), Action.APPLY);
         long started = System.nanoTime();
@@ -484,6 +487,7 @@ public final class MonitoringService implements AutoCloseable {
                 pipeline = null;
                 worker = null;
                 active = false;
+                idle.complete(null);
             }
         }
     }
@@ -629,6 +633,11 @@ public final class MonitoringService implements AutoCloseable {
             }
         }
         return points;
+    }
+
+    /** Completes after the worker has released the source and queued the completed record. */
+    public synchronized CompletableFuture<Void> whenIdle() {
+        return idle.copy();
     }
 
     @Override

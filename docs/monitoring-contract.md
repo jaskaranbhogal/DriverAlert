@@ -82,3 +82,7 @@ For a future alert consumer, enter the audible warning on transition to effectiv
 `configure(profile, fatigueSettings)` submits both settings records atomically for the next worker observation. `setMouthOverlay(boolean)` toggles inner-mouth points independently of the other landmark overlay. `SessionSummary.fatigue()` adds session-wide indicators and independent coverage. [Duration and coverage semantics](stage-5.md)
 
 `completedSummary()` is nullable before the first completed session, and replaces the previous summary only after Stop or normal EOF. Durations with unavailable measurements use `OptionalLong.empty()`, and unavailable coverage and FPS use NaN. See [summary semantics](stage-4.md#summary-semantics).
+
+## Stage 8 persisted analytics
+
+`completedRecord()` adds the most recent normal stop or EOF with immutable configuration, events and chart samples. `latestRecord()` can also describe a failed attempt. The completion listener runs on the worker after source release and queues optional I/O. Use `whenIdle()` to wait asynchronously for worker cleanup and this enqueue point. Session files omit capture paths and media. [Stage 8 data and timing](stage-8.md)

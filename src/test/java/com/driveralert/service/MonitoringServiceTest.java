@@ -33,6 +33,27 @@ import static org.junit.jupiter.api.Assertions.fail;
 @Timeout(10)
 class MonitoringServiceTest {
     @Test
+    void idleNotificationFollowsCompletionRecordDelivery() throws Exception {
+        var running = new CountDownLatch(1);
+        var recorded = new AtomicInteger();
+        try (var service = new MonitoringService((stopping, publish) -> {
+            running.countDown();
+            new CountDownLatch(1).await();
+        })) {
+            service.onCompletion(record -> recorded.incrementAndGet());
+            assertTrue(service.start());
+            assertTrue(running.await(3, TimeUnit.SECONDS));
+            var idle = service.whenIdle();
+            assertFalse(idle.isDone());
+            service.close();
+            idle.get(3, TimeUnit.SECONDS);
+            assertEquals(1, recorded.get());
+            assertNotNull(service.completedRecord());
+            assertEquals(State.IDLE, service.latest().state());
+        }
+    }
+
+    @Test
     void stopBlocksRestartAndDiscardsFramesUntilWorkerCleanupFinishes() throws InterruptedException {
         var firstFrame = new CountDownLatch(1);
         var cleaningUp = new CountDownLatch(1);

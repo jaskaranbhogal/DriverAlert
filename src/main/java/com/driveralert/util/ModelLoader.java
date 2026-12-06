@@ -26,7 +26,11 @@ public final class ModelLoader {
         }
     }
 
-    private static final String SETUP = " Run ./scripts/download-models.sh from the project root.";
+    private static String setup() {
+        return Boolean.getBoolean("driveralert.bundle")
+                ? " Install the verified models using the bundled download-models.sh script. See the packaging guide."
+                : " Run ./scripts/download-models.sh from the project root.";
+    }
 
     private ModelLoader() {}
 
@@ -34,7 +38,7 @@ public final class ModelLoader {
         Objects.requireNonNull(directory, "Model directory is required");
         Path path = directory.toAbsolutePath().normalize().resolve(model.filename);
         if (!Files.isRegularFile(path) || !Files.isReadable(path)) {
-            throw new IOException("Model is missing or unreadable: " + path + "." + SETUP);
+            throw new IOException("Model is missing or unreadable: " + path + "." + setup());
         }
 
         MessageDigest digest;
@@ -47,11 +51,11 @@ public final class ModelLoader {
         try (var input = new DigestInputStream(Files.newInputStream(path), digest)) {
             input.transferTo(OutputStream.nullOutputStream());
         } catch (IOException e) {
-            throw new IOException("Could not read model: " + path + "." + SETUP, e);
+            throw new IOException("Could not read model: " + path + "." + setup(), e);
         }
 
         if (!model.sha256.equals(HexFormat.of().formatHex(digest.digest()))) {
-            throw new IOException("Model failed SHA-256 verification: " + path + "." + SETUP);
+            throw new IOException("Model failed SHA-256 verification: " + path + "." + setup());
         }
         return path;
     }

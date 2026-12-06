@@ -7,7 +7,7 @@ public final class AppData {
     private AppData() {}
 
     public static Path directory() {
-        String override = System.getProperty("driveralert.dataDir");
+        String override = System.getProperty("driveralert.dataDir", System.getenv("DRIVERALERT_DATA_DIR"));
         if (override != null && !override.isBlank()) {
             return Path.of(override);
         }
@@ -27,10 +27,13 @@ public final class AppData {
     }
 
     public static Path modelDirectory() {
-        String override = System.getProperty("driveralert.modelsDir");
+        String override = System.getProperty("driveralert.modelsDir", System.getenv("DRIVERALERT_MODELS_DIR"));
         if (override != null && !override.isBlank()) {
             return Path.of(override);
         }
-        return java.nio.file.Files.isDirectory(Path.of("models")) ? Path.of("models") : directory().resolve("models");
+        if (!Boolean.getBoolean("driveralert.bundle") && java.nio.file.Files.isDirectory(Path.of("models"))) {
+            return Path.of("models");
+        }
+        return directory().resolve("models");
     }
 }

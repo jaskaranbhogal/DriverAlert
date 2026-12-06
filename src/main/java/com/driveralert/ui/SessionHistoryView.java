@@ -66,7 +66,7 @@ public final class SessionHistoryView extends VBox implements AutoCloseable {
     private final Button export = new Button("Export…");
     private Supplier<SessionRecord> latest = () -> null;
     private int unreadable;
-    private boolean closed;
+    private volatile boolean closed;
 
     public SessionHistoryView() {
         var data = AppData.directory();
@@ -182,8 +182,9 @@ public final class SessionHistoryView extends VBox implements AutoCloseable {
     }
 
     private void updateSelection() {
-        var session = table.getSelectionModel().getSelectedItem();
-        int count = table.getSelectionModel().getSelectedItems().size();
+        var selected = table.getSelectionModel().getSelectedItems();
+        int count = selected.size();
+        var session = count == 0 ? null : selected.getLast();
         compare.setDisable(count < 2);
         delete.setDisable(count == 0);
         formats.setDisable(count != 1);
@@ -380,9 +381,10 @@ public final class SessionHistoryView extends VBox implements AutoCloseable {
         configurations.getSelectionModel().selectedIndexProperty().addListener((observable, previous, index) ->
                 configuration.setCenter(config(sessions.get(index.intValue()))));
         configurations.getSelectionModel().selectFirst();
-        var actions = new FlowPane(8, 6, configurations,
-                button("Export comparison…", () -> chooseExport(SessionExports.Format.COMPARISON, sessions)));
-        var content = new VBox(10, notice, metricTable, actions, configuration);
+        var comparisonStatus = muted("");
+        var actions = new FlowPane(8, 6, configurations, button("Export comparison…",
+                () -> chooseExport(SessionExports.Format.COMPARISON, sessions, pane.getScene().getWindow(), comparisonStatus)));
+        var content = new VBox(10, notice, metricTable, actions, configuration, comparisonStatus);
         content.setPadding(new Insets(12));
         content.setPrefSize(720, 490);
         VBox.setVgrow(metricTable, Priority.ALWAYS);
@@ -391,20 +393,25 @@ public final class SessionHistoryView extends VBox implements AutoCloseable {
     }
 
     private void chooseExport(SessionExports.Format format, List<SessionRecord> sessions) {
+        chooseExport(format, sessions, getScene().getWindow(), status);
+    }
+
+    private void chooseExport(SessionExports.Format format, List<SessionRecord> sessions,
+                              javafx.stage.Window owner, Label feedback) {
         var chooser = new FileChooser();
         chooser.setTitle("Export DriverAlert data");
         chooser.setInitialFileName("driveralert-" + format.name().toLowerCase(Locale.ROOT) + "." + format.extension());
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(format.toString(), "*." + format.extension()));
-        var file = chooser.showSaveDialog(getScene().getWindow());
+        var file = chooser.showSaveDialog(owner);
         if (file == null) {
             return;
         }
-        status.setText("Exporting " + format + "…");
+        feedback.setText("Exporting " + format + "…");
         respond(storage.submit(() -> {
             SessionExports.write(file.toPath(), format, sessions);
             return null;
-        }), ignored -> status.setText("Export complete · " + format), () ->
-                status.setText("Could not export. Choose a writable destination and try again."));
+        }), ignored -> feedback.setText("Export complete · " + format), () ->
+                feedback.setText("Could not export. Choose a writable destination and try again."));
     }
 
     private boolean confirm(String title, String explanation) {
