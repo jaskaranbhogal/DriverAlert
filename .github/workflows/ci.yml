@@ -19,4 +19,8 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      - name: Install OpenCV native runtime dependency
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk2.0-0t64
       - run: ./mvnw -B -ntp clean verify
