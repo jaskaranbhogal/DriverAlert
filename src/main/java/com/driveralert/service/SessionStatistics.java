@@ -97,6 +97,10 @@ final class SessionStatistics {
     }
 
     SessionSummary finish(long ended) {
+        return finish(ended, new PoseAnalysis());
+    }
+
+    SessionSummary finish(long ended, PoseAnalysis pose) {
         long wall = Math.max(0, ended - started);
         boolean video = source == InputSource.Type.VIDEO;
         long span = video ? Math.max(0, lastMedia - firstMedia) : wall;
@@ -109,7 +113,7 @@ final class SessionStatistics {
                 coverageAvailable ? measured(valid) : OptionalLong.empty(),
                 coverageAvailable ? measured(span - valid) : OptionalLong.empty(),
                 coverageAvailable ? valid / (double) span : Double.NaN, profile, thresholdsChanged, estimatedMediaTiming,
-                finishFatigue(span, coverageAvailable));
+                finishFatigue(span, coverageAvailable), pose.finish(span, coverageAvailable));
     }
 
     private static OptionalLong measured(long nanos) {

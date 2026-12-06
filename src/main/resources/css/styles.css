@@ -256,6 +256,25 @@
     -fx-text-fill: #102235;
 }
 
+.titled-pane > .title, .titled-pane > *.content {
+    -fx-background-color: #142130;
+    -fx-border-color: #2a3b4d;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+
+.titled-pane > .title > .arrow-button > .arrow {
+    -fx-background-color: #a7b9cb;
+}
+
+.pose-panel > *.content {
+    -fx-padding: 10;
+}
+
+.titled-pane:focused > .title {
+    -fx-border-color: #8ee7f9;
+}
+
 .monitoring-viewport, .monitoring-viewport > .viewport,
 .monitoring-viewport > .scroll-bar > .track {
     -fx-background-color: transparent;

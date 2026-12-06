@@ -6,6 +6,7 @@ import com.driveralert.model.DetectionProfile;
 import com.driveralert.model.DetectionProfile.Mode;
 import com.driveralert.model.DriverStatus;
 import com.driveralert.model.FatigueSettings;
+import com.driveralert.model.HeadPoseMetrics;
 import com.driveralert.model.MouthMetrics;
 import com.driveralert.model.SessionSummary;
 import com.driveralert.ui.SessionSummaryDialog;
@@ -19,6 +20,9 @@ import com.driveralert.ui.DashboardReadings;
 import com.driveralert.ui.DashboardReadings.Status;
 import com.driveralert.ui.EarChart;
 import com.driveralert.ui.EarHistory;
+import com.driveralert.ui.HeadPosePanel;
+import com.driveralert.ui.PoseOverlay;
+import com.driveralert.ui.PoseSettingsDialog;
 import com.driveralert.util.ImageConverter.Preview;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -40,6 +44,7 @@ import javafx.scene.control.ToggleButton;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 
 import static com.driveralert.ui.DashboardReadings.UNAVAILABLE;
@@ -48,6 +53,7 @@ public final class DashboardController implements AutoCloseable {
     private static final String EAR = "Eye aspect ratio";
     private static final String MAR = "Mouth aspect ratio";
     private static final String CLOSURE = "Rolling eye closure";
+    private static final String POSE = "Head pose";
     private static final long CHART_INTERVAL = TimeUnit.MILLISECONDS.toNanos(100);
 
     @FXML private Pane dashboard;
@@ -84,6 +90,11 @@ public final class DashboardController implements AutoCloseable {
     @FXML private EarChart earChart;
     @FXML private Label closureThreshold;
     @FXML private Pane thresholdLegend;
+    @FXML private HeadPosePanel posePanel;
+    @FXML private PoseOverlay poseOverlay;
+    @FXML private HBox overlayLegend;
+    @FXML private HBox poseChartLegend;
+    @FXML private HBox singleTraceLegend;
     @FXML private Label chartLabel;
     @FXML private ChoiceBox<String> chartSeries;
     @FXML private CheckBox mouthOverlay;
@@ -135,6 +146,9 @@ public final class DashboardController implements AutoCloseable {
     private final EarHistory history = new EarHistory();
     private final EarHistory mouthHistory = new EarHistory();
     private final EarHistory closureHistory = new EarHistory();
+    private final EarHistory posePitch = new EarHistory();
+    private final EarHistory poseYaw = new EarHistory();
+    private final EarHistory poseRoll = new EarHistory();
     private final AnimationTimer timer = new AnimationTimer() {
         @Override
         public void handle(long now) {
@@ -176,7 +190,15 @@ public final class DashboardController implements AutoCloseable {
                 monitoring.setLandmarkOverlay(selected));
         mouthOverlay.selectedProperty().addListener((observable, previous, selected) ->
                 monitoring.setMouthOverlay(selected));
-        chartSeries.getItems().setAll(EAR, MAR, CLOSURE);
+        posePanel.connect(monitoring);
+        poseOverlay.attach(preview);
+        overlayLegend.getChildren().add(HeadPosePanel.legend("X axis", "Y axis", "Z axis"));
+        overlayLegend.managedProperty().bind(overlayLegend.visibleProperty());
+        overlayLegend.visibleProperty().bind(poseOverlay.visibleProperty());
+        poseChartLegend.getChildren().add(HeadPosePanel.legend("Pitch", "Yaw", "Roll"));
+        poseChartLegend.managedProperty().bind(poseChartLegend.visibleProperty());
+        singleTraceLegend.managedProperty().bind(singleTraceLegend.visibleProperty());
+        chartSeries.getItems().setAll(EAR, MAR, CLOSURE, POSE);
         chartSeries.setValue(EAR);
         chartSeries.valueProperty().addListener((observable, previous, selected) -> chartUpdatedAt = null);
         thresholdLegend.managedProperty().bind(thresholdLegend.visibleProperty());
@@ -296,6 +318,11 @@ public final class DashboardController implements AutoCloseable {
     }
 
     @FXML
+    private void showPoseSettings() {
+        PoseSettingsDialog.show(dashboard.getScene().getWindow(), monitoring);
+    }
+
+    @FXML
     private void showSummary() {
         var summary = monitoring.completedSummary();
         if (summary != null) {
@@ -349,12 +376,17 @@ public final class DashboardController implements AutoCloseable {
         if (snapshot != rendered || stale != renderedStale || detectionStale != renderedDetectionStale) {
             MonitoringResult detection = DashboardReadings.effectiveDetection(snapshot, now);
             clearChangedEyeCharts(snapshot);
+            var pose = snapshot.poseAt(now);
             if (running) {
                 observeCharts(detection);
+                observePoseChart(pose, detection);
             } else if (rendered == null || snapshot.state() != rendered.state()) {
                 clearCharts();
             }
             renderSnapshot(snapshot, detection, stale, detectionStale);
+            posePanel.update(pose, running, snapshot.source().isVideo());
+            poseOverlay.update(pose.settings().showAxes() && pose.estimate().isPresent()
+                    ? pose.estimate().get().axes() : null);
             rendered = snapshot;
             renderedStale = stale;
             renderedDetectionStale = detectionStale;
@@ -403,6 +435,9 @@ public final class DashboardController implements AutoCloseable {
         history.clear();
         mouthHistory.clear();
         closureHistory.clear();
+        posePitch.clear();
+        poseYaw.clear();
+        poseRoll.clear();
         chartUpdatedAt = null;
     }
 
@@ -429,10 +464,34 @@ public final class DashboardController implements AutoCloseable {
         closureHistory.observe(timestamp, classifying ? fatigue.rollingClosurePercent() : Double.NaN, gap);
     }
 
+    private void observePoseChart(HeadPoseMetrics pose, MonitoringResult detection) {
+        long timestamp = detection.eyeMetrics().timestampNanos();
+        long gap = detection.settings().maximumObservationGapMillis();
+        if (rendered != null) {
+            var previous = rendered.pose();
+            if (!previous.calibration().neutral().equals(pose.calibration().neutral())) {
+                posePitch.clear();
+                poseYaw.clear();
+                poseRoll.clear();
+            } else if (previous.segment() != pose.segment()) {
+                posePitch.breakTrace();
+                poseYaw.breakTrace();
+                poseRoll.breakTrace();
+            }
+        }
+        var angles = pose.relative().orElse(null);
+        posePitch.observe(timestamp, angles == null ? Double.NaN : angles.pitch(), gap);
+        poseYaw.observe(timestamp, angles == null ? Double.NaN : angles.yaw(), gap);
+        poseRoll.observe(timestamp, angles == null ? Double.NaN : angles.roll(), gap);
+    }
+
     private void updateChart(MonitoringResult detection, long chartTime) {
         history.expire(chartTime);
         mouthHistory.expire(chartTime);
         closureHistory.expire(chartTime);
+        posePitch.expire(chartTime);
+        poseYaw.expire(chartTime);
+        poseRoll.expire(chartTime);
         if (!showGraph.isSelected()) {
             return;
         }
@@ -443,7 +502,9 @@ public final class DashboardController implements AutoCloseable {
             case CLOSURE -> "Closure %";
             default -> "Average EAR";
         });
-        thresholdLegend.setVisible(!CLOSURE.equals(series));
+        poseChartLegend.setVisible(POSE.equals(series));
+        singleTraceLegend.setVisible(!POSE.equals(series));
+        thresholdLegend.setVisible(!CLOSURE.equals(series) && !POSE.equals(series));
         switch (series) {
             case MAR -> {
                 double threshold = detection.fatigue().settings().mouthOpenThreshold();
@@ -451,6 +512,7 @@ public final class DashboardController implements AutoCloseable {
                 earChart.update(mouthHistory, chartTime, threshold, 0.6, false);
             }
             case CLOSURE -> earChart.update(closureHistory, chartTime, Double.NaN, 100, true);
+            case POSE -> earChart.updatePose(posePitch, poseYaw, poseRoll, chartTime);
             default -> {
                 double threshold = detection.settings().closureThreshold();
                 closureThreshold.setText(String.format(Locale.ROOT, "Closure %.3f", threshold));

@@ -66,7 +66,34 @@ public final class SessionSummaryDialog {
         add(advanced, "Mouth coverage", DashboardReadings.metric(true, fatigue.mouthCoverage() * 100, "%.1f%%"));
         var fatigueHeading = new Label("Session fatigue indicators");
         fatigueHeading.getStyleClass().add("section-title");
-        var content = new VBox(12, heading, thresholdLabel, grid, fatigueHeading, advanced);
+        var pose = summary.pose();
+        var poseHeading = new Label("Head pose and orientation");
+        poseHeading.getStyleClass().add("section-title");
+        var poseGrid = new GridPane(8, 8);
+        add(poseGrid, "Potential nods", Integer.toString(pose.potentialNods()));
+        add(poseGrid, "Sustained events", Integer.toString(pose.sustainedEvents()));
+        add(poseGrid, "Sustained head turns", Integer.toString(pose.sustainedHeadTurns()));
+        add(poseGrid, "Left turns", Integer.toString(pose.leftTurns()));
+        add(poseGrid, "Right turns", Integer.toString(pose.rightTurns()));
+        add(poseGrid, "Longest sustained pose", duration(pose.longestSustainedMillis()));
+        var maxima = pose.maximumAbsoluteAngles().orElse(null);
+        add(poseGrid, "Max. absolute pitch", angle(maxima == null ? Double.NaN : maxima.pitch()));
+        add(poseGrid, "Max. absolute yaw", angle(maxima == null ? Double.NaN : maxima.yaw()));
+        add(poseGrid, "Max. absolute roll", angle(maxima == null ? Double.NaN : maxima.roll()));
+        add(poseGrid, "Valid pose tracking", duration(pose.validPoseMillis()));
+        add(poseGrid, "Pose coverage", DashboardReadings.metric(true, pose.coverage() * 100, "%.1f%%"));
+        add(poseGrid, "Non-neutral time", duration(pose.nonNeutralMillis()));
+        add(poseGrid, "Non-neutral time (%)", DashboardReadings.metric(true, pose.nonNeutralPercent(), "%.1f%%"));
+        String neutral = switch (pose.calibration().state()) {
+            case SUCCEEDED -> "Calibrated";
+            case FAILED -> "Attempt failed";
+            case CANCELED, COLLECTING -> "Attempt canceled";
+            case IDLE -> "Default";
+        };
+        add(poseGrid, "Neutral pose", pose.calibration().neutral().isPresent()
+                && pose.calibration().state() != com.driveralert.model.PoseCalibrationResult.State.SUCCEEDED
+                ? neutral + " · Prior active" : neutral);
+        var content = new VBox(12, heading, thresholdLabel, grid, fatigueHeading, advanced, poseHeading, poseGrid);
         content.setPadding(new Insets(12));
         var scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
@@ -86,6 +113,10 @@ public final class SessionSummaryDialog {
         card.getStyleClass().add("metric");
         card.setMinWidth(126);
         grid.add(card, index % 3, index / 3);
+    }
+
+    private static String angle(double value) {
+        return DashboardReadings.metric(true, value, "%.1f°");
     }
 
     private static String duration(OptionalLong millis) {
