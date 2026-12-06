@@ -3,7 +3,7 @@
 **Project:** DriverAlert — Real-Time Driver Drowsiness Detection Using Java and OpenCV  
 **Course:** CSC311 – Advanced Programming  
 **Contributors:** Jaskaran Bhogal and Dev Mondal  
-**Status** · Stage 6 adds head pose, neutral calibration, and orientation and nod analytics to the shared capture pipeline. See [Stage 6](stage-6.md), [Stage 5](stage-5.md), and [Stage 4](stage-4.md) for implemented behavior and verification.
+**Status** · Stage 7 adds an explainable combined fatigue assessment, independent direct EAR alerts and session analytics to the shared capture pipeline. See [Stage 7](stage-7.md) for scoring and verification. See [Stage 6](stage-6.md), [Stage 5](stage-5.md), and [Stage 4](stage-4.md) for implemented behavior and verification.
 
 ## 1. Objective and scope
 
@@ -322,6 +322,10 @@ Calculate rolling closed-eye time over valid eye time with interval trimming and
 ### Stage 6 head pose
 
 Reuse the existing six selected facial landmarks for a generic 3D pose solve. Derive relative angles from a robust session-neutral webcam baseline. Track sustained head orientation and completed downward-and-return motion independently on the monitoring worker. Publish quality, orientation, and session aggregates alongside EAR and MAR. [Stage 6 geometry, timing and limitations](stage-6.md)
+
+### Stage 7 combined assessment
+
+The worker consumes existing eye, mouth and pose measurements, counts only recent events, and publishes bounded contributions and coverage. A complete score requires every enabled channel. Partial coverage produces an explicit score range. Direct EAR warnings retain priority and combined audio starts disabled. [Stage 7 formulas and controls](stage-7.md)
 
 ## 8. Concurrency and resource management
 

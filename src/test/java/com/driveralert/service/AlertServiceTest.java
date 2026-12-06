@@ -1,5 +1,6 @@
 package com.driveralert.service;
 
+import com.driveralert.assessment.AlertCoordinator.Signal;
 import com.driveralert.model.DriverStatus;
 import com.driveralert.model.EyeMetrics;
 import com.driveralert.model.MonitoringResult;
@@ -138,6 +139,42 @@ class AlertServiceTest {
         assertEquals(List.of("open", "volume:0.65", "start", "close"), playback.calls);
     }
 
+    @Test
+    void combinedNotificationPlaysOnceAndDirectEarPreemptsWithoutOverlap() throws Exception {
+        alerts.update(Signal.COMBINED, 1, false, .65);
+        drain();
+        assertEquals("combined", playback.calls.getLast());
+        alerts.update(Signal.COMBINED, 1, false, .65);
+        drain();
+        assertEquals(1, playback.calls.stream().filter("combined"::equals).count());
+        alerts.update(Signal.DIRECT_EAR, 1, false, .65);
+        drain();
+        int stop = playback.calls.indexOf("stop");
+        int direct = playback.calls.indexOf("start");
+        assertTrue(stop >= 0 && stop < direct);
+        alerts.update(Signal.SILENT, 1, false, .65);
+        drain();
+        alerts.update(Signal.COMBINED, 1, false, .65);
+        drain();
+        assertEquals(1, playback.calls.stream().filter("combined"::equals).count());
+        assertEquals("stop", playback.calls.getLast());
+    }
+
+    @Test
+    void muteConsumesCombinedEpisodeAndShutdownReleasesPlayback() throws Exception {
+        alerts.update(Signal.COMBINED, 1, true, .65);
+        alerts.update(Signal.COMBINED, 1, false, .65);
+        drain();
+        assertTrue(playback.calls.isEmpty());
+        alerts.update(Signal.COMBINED, 2, false, .65);
+        drain();
+        alerts.update(Signal.COMBINED, 2, true, .65);
+        drain();
+        assertEquals("stop", playback.calls.getLast());
+        close();
+        assertEquals("close", playback.calls.getLast());
+    }
+
     private void update(DriverStatus status) throws Exception {
         alerts.update(status, false, 0.65);
         drain();
@@ -176,6 +213,7 @@ class AlertServiceTest {
 
         @Override public void setVolume(double level) { calls.add("volume:" + level); }
         @Override public void start() { calls.add("start"); }
+        @Override public void startCombined() { calls.add("combined"); }
         @Override public void stop() { calls.add("stop"); }
         @Override public void close() { calls.add("close"); }
     }

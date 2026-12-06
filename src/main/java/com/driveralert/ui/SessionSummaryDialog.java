@@ -1,6 +1,8 @@
 package com.driveralert.ui;
 
 import com.driveralert.capture.InputSource;
+import com.driveralert.model.AssessmentEvidence.Indicator;
+import com.driveralert.model.AssessmentLevel;
 import com.driveralert.model.SessionSummary;
 import java.util.Locale;
 import java.util.OptionalLong;
@@ -97,7 +99,32 @@ public final class SessionSummaryDialog {
         add(poseGrid, "Neutral pose", pose.calibration().neutral().isPresent()
                 && pose.calibration().state() != com.driveralert.model.PoseCalibrationResult.State.SUCCEEDED
                 ? neutral + " · Prior active" : neutral);
-        var content = new VBox(16, heading, thresholdLabel, grid, fatigueHeading, advanced, poseHeading, poseGrid);
+        var assessment = summary.assessment();
+        var assessmentHeading = new Label("Experimental fatigue assessment");
+        assessmentHeading.getStyleClass().add("section-title");
+        var assessmentGrid = metricGrid();
+        add(assessmentGrid, "Average available score", DashboardReadings.metric(true,
+                assessment.averageScore().orElse(Double.NaN), "%.1f / 100"));
+        add(assessmentGrid, "Maximum available score", DashboardReadings.metric(true,
+                assessment.maximumScore().orElse(Double.NaN), "%.1f / 100"));
+        add(assessmentGrid, "Full assessment coverage", DashboardReadings.metric(true,
+                assessment.fullCoverage() * 100, "%.1f%%"));
+        add(assessmentGrid, "Combined notifications", Integer.toString(assessment.combinedNotifications()));
+        add(assessmentGrid, "Direct EAR warnings", Integer.toString(assessment.directEarWarnings()));
+        add(assessmentGrid, "Insufficient evidence time", duration(OptionalLong.of(assessment.insufficientMillis())));
+        for (var level : AssessmentLevel.values()) {
+            if (level != AssessmentLevel.IDLE && level != AssessmentLevel.INSUFFICIENT_DATA) {
+                add(assessmentGrid, level.label(), duration(OptionalLong.of(assessment.levelMillis().getOrDefault(level, 0L))));
+            }
+        }
+        var dominant = assessment.dominantIndicators().stream().map(Indicator::label)
+                .collect(java.util.stream.Collectors.joining(", "));
+        add(assessmentGrid, "Dominant contributions", dominant.isEmpty() ? DashboardReadings.UNAVAILABLE : dominant);
+        var configuration = new Label(configuration(summary));
+        configuration.setWrapText(true);
+        configuration.getStyleClass().add("muted");
+        var content = new VBox(16, heading, thresholdLabel, grid, fatigueHeading, advanced, poseHeading, poseGrid,
+                assessmentHeading, assessmentGrid, configuration);
         content.setPadding(new Insets(18));
         content.getStyleClass().add("summary-content");
         var scroll = new ScrollPane(content);
@@ -108,6 +135,25 @@ public final class SessionSummaryDialog {
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         pane.setContent(scroll);
         dialog.show();
+    }
+
+    private static String configuration(SessionSummary summary) {
+        var stats = summary.assessment();
+        var settings = stats.settings();
+        var weights = settings.weights();
+        return String.format(Locale.ROOT,
+                "%s%nWeights (closure, rolling closure, yawns, blinks, nods) · %s / %s / %s / %s / %s%n"
+                        + "Window %d ms · Minimum valid %d ms and %s%% coverage%n"
+                        + "Bands %s / %s / %s · Recovery margin %s points%n"
+                        + "Escalation %d ms · Recovery %d ms · Cooldown %d ms%n"
+                        + "Notifications %s · Combined audio %s",
+                stats.settingsChanged() ? "Final configuration · Settings changed during the session" : "Session configuration",
+                weights.sustained(), weights.rolling(), weights.yawns(), weights.blinks(), weights.nods(),
+                settings.windowMillis(), settings.minimumValidMillis(), settings.minimumCoverage() * 100,
+                settings.elevatedThreshold(), settings.highThreshold(), settings.criticalThreshold(),
+                settings.recoveryMargin(), settings.escalationMillis(), settings.recoveryMillis(),
+                settings.notificationCooldownMillis(), settings.notifyHigh() ? "High and Critical" : "Critical only",
+                settings.combinedAudio() ? "On" : "Off");
     }
 
     private static GridPane metricGrid() {

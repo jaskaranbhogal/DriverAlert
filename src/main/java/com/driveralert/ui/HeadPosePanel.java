@@ -26,6 +26,7 @@ public final class HeadPosePanel extends TitledPane {
     private final Label orientation = new Label();
     private final Label quality = new Label();
     private final Label counts = new Label();
+    private final Label orientationTotals = new Label();
     private final Label calibration = new Label();
     private final ProgressBar progressBar = new ProgressBar();
     private final Button calibrate = new Button("Calibrate neutral");
@@ -44,6 +45,8 @@ public final class HeadPosePanel extends TitledPane {
         calibration.setWrapText(true);
         orientation.setWrapText(true);
         counts.setWrapText(true);
+        orientationTotals.setWrapText(true);
+        orientationTotals.getStyleClass().add("muted");
         quality.getStyleClass().add("muted");
         calibration.getStyleClass().add("muted");
         progressBar.setAccessibleText("Neutral pose calibration progress");
@@ -51,7 +54,7 @@ public final class HeadPosePanel extends TitledPane {
         for (var node : new javafx.scene.Node[] {cancel, reset, progressBar, calibration}) {
             node.managedProperty().bind(node.visibleProperty());
         }
-        setContent(new VBox(8, angles, orientation, quality, counts, controls, calibration));
+        setContent(new VBox(8, angles, orientation, quality, counts, orientationTotals, controls, calibration));
     }
 
     public void connect(MonitoringService service) {
@@ -89,6 +92,9 @@ public final class HeadPosePanel extends TitledPane {
         counts.setText(eventCounts + pose.lastNod().map(nod -> String.format(Locale.ROOT,
                 " · Last nod %.2f s, peak %.1f°", nod.durationMillis() / 1000.0, nod.peakPitchDegrees())).orElse(""));
 
+        orientationTotals.setText(String.format(Locale.ROOT, "Sustained head turns %s · Non-neutral time %s",
+                running ? Integer.toString(pose.sustainedHeadTurns()) : UNAVAILABLE,
+                DashboardReadings.metric(running, pose.nonNeutralPercent(), "%.1f%%")));
         var progress = pose.calibration();
         boolean collecting = progress.state() == State.COLLECTING;
         calibrate.setDisable(!running || video || collecting);

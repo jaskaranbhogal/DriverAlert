@@ -83,7 +83,8 @@ final class PoseAnalysis {
         nonNeutral += reading.nonNeutralNanos();
         return new HeadPoseMetrics(settings, Optional.ofNullable(usable ? measurement : null),
                 Optional.ofNullable(relative), reading.status(), reading.sustained(), reading.durationMillis(),
-                nod.count(), orientation.events(), nod.last(), segment, calibration);
+                nod.count(), orientation.events(), nod.last(), segment, calibration,
+                orientation.leftTurns() + orientation.rightTurns(), nonNeutralPercent());
     }
 
     private void apply(Control next, long now) {
@@ -139,7 +140,11 @@ final class PoseAnalysis {
                 validPose > 0 ? duration(validPose) : OptionalLong.empty(),
                 coverageAvailable ? Math.min(validPose, span) / (double) span : Double.NaN,
                 classified > 0 ? duration(nonNeutral) : OptionalLong.empty(),
-                classified > 0 ? nonNeutral * 100.0 / classified : Double.NaN, progress);
+                nonNeutralPercent(), progress);
+    }
+
+    private double nonNeutralPercent() {
+        return classified > 0 ? nonNeutral * 100.0 / classified : Double.NaN;
     }
 
     private static OptionalLong duration(long nanos) {

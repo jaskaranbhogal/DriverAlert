@@ -67,6 +67,10 @@ For a future alert consumer, enter the audible warning on transition to effectiv
 
 `Snapshot.source()` identifies webcam versus video, `profile()` conveys the threshold mode and base values, and `calibration()` carries progress and the most recent attempt outcome in the current session. Treat `timestampNanos()` as a wall-clock value. For media charts use the observation timestamp in `EyeMetrics`. Do not compare media timestamps directly to `System.nanoTime()`.
 
+## Stage 7 combined assessment
+
+`Snapshot.assessmentAt(now)` provides the effective `FatigueAssessment`. It clears the full score, contributions and active notification after the source watchdog expires. `score()` is an `OptionalDouble`. `observedPoints()`, `availableWeight()` and `possibleMaximum()` describe partial evidence. `evidence()` contains structured measurements, coverage, reason for unavailability and bounded points per indicator. `segment()` changes across scoring continuity breaks. `configureAssessment(settings)` atomically updates assessment settings at the worker boundary. `SessionSummary.assessment()` holds the last completed aggregate. Use `AlertCoordinator.signal` with the effective direct EAR status and effective assessment for precedence. [Stage 7 contract details](stage-7.md)
+
 ## Stage 6 head pose metrics
 
 `Snapshot.poseAt(now)` returns effective head pose data with stale observations and axes cleared. `pose()` holds the raw immutable published reading including `estimate()`, optional smoothed `relative()` angles, `orientation()`, confirmation state, count and last nod, and `calibration()`. Pose chart samples use the observation timestamp already exposed through `EyeMetrics`. `segment()` marks continuity breaks. Head pose settings are submitted through `configurePose`, independently of fatigue and EAR settings. `calibratePose()` is accepted during live webcam capture. `cancelPoseCalibration()`, `resetPoseNeutral()`, and `resetPose()` control the attempt or baseline. `SessionSummary.pose()` provides session aggregates after normal completion. [Stage 6 timing and calibration](stage-6.md)

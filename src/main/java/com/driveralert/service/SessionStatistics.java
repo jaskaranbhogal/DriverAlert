@@ -1,6 +1,8 @@
 package com.driveralert.service;
 
+import com.driveralert.assessment.FatigueAssessmentEngine;
 import com.driveralert.capture.InputSource;
+import com.driveralert.model.AssessmentSettings;
 import com.driveralert.model.DetectionProfile;
 import com.driveralert.model.DriverStatus;
 import com.driveralert.model.EyeMetrics;
@@ -101,6 +103,10 @@ final class SessionStatistics {
     }
 
     SessionSummary finish(long ended, PoseAnalysis pose) {
+        return finish(ended, pose, new FatigueAssessmentEngine(AssessmentSettings.defaults()));
+    }
+
+    SessionSummary finish(long ended, PoseAnalysis pose, FatigueAssessmentEngine assessment) {
         long wall = Math.max(0, ended - started);
         boolean video = source == InputSource.Type.VIDEO;
         long span = video ? Math.max(0, lastMedia - firstMedia) : wall;
@@ -113,7 +119,8 @@ final class SessionStatistics {
                 coverageAvailable ? measured(valid) : OptionalLong.empty(),
                 coverageAvailable ? measured(span - valid) : OptionalLong.empty(),
                 coverageAvailable ? valid / (double) span : Double.NaN, profile, thresholdsChanged, estimatedMediaTiming,
-                finishFatigue(span, coverageAvailable), pose.finish(span, coverageAvailable));
+                finishFatigue(span, coverageAvailable), pose.finish(span, coverageAvailable),
+                assessment.finish(span, coverageAvailable, warnings));
     }
 
     private static OptionalLong measured(long nanos) {
