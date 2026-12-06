@@ -1,5 +1,7 @@
 package com.driveralert.service;
 
+import com.driveralert.analytics.SessionRecord;
+import com.driveralert.analytics.SessionTimeline;
 import com.driveralert.assessment.FatigueAssessmentEngine;
 import com.driveralert.capture.FrameSource;
 import com.driveralert.capture.InputSource;
@@ -160,7 +162,10 @@ public final class MonitoringService implements AutoCloseable {
     private long assessmentRevision;
     private PoseAnalysis.Control poseControl = new PoseAnalysis.Control(HeadPoseSettings.defaults(), PoseAnalysis.Action.APPLY);
     private long stopTime;
-    private volatile SessionSummary completedSummary;
+    private SessionTimeline timeline;
+    private volatile SessionRecord completedRecord;
+    private volatile SessionRecord latestRecord;
+    private volatile Consumer<SessionRecord> completionListener = ignored -> {};
     private final ExecutorService executor = Executors.newSingleThreadExecutor(task -> {
         Thread worker = new Thread(task, "driveralert-monitoring");
         worker.setDaemon(true);
@@ -200,7 +205,10 @@ public final class MonitoringService implements AutoCloseable {
         active = true;
         stopRequested = false;
         control = new Control(control.profile(), control.fatigue(), Action.APPLY);
-        statistics = new SessionStatistics(source.type(), System.nanoTime(), control.profile());
+        long started = System.nanoTime();
+        statistics = new SessionStatistics(source.type(), started, control.profile());
+        timeline = new SessionTimeline(source.type(), started, new SessionRecord.Configuration(
+                control.profile(), control.fatigue(), poseControl.settings(), assessmentSettings, null));
         poseAnalysis = new PoseAnalysis();
         assessmentEngine = new FatigueAssessmentEngine(assessmentSettings);
         poseControl = new PoseAnalysis.Control(poseControl.settings(), PoseAnalysis.Action.APPLY);
@@ -367,7 +375,21 @@ public final class MonitoringService implements AutoCloseable {
     }
 
     public SessionSummary completedSummary() {
-        return completedSummary;
+        var record = completedRecord;
+        return record == null ? null : record.summary();
+    }
+
+    public SessionRecord completedRecord() {
+        return completedRecord;
+    }
+
+    public SessionRecord latestRecord() {
+        return latestRecord;
+    }
+
+    /** Listeners enqueue follow-up work and must return immediately. */
+    public void onCompletion(Consumer<SessionRecord> listener) {
+        completionListener = Objects.requireNonNull(listener);
     }
 
     public Snapshot latest() {
@@ -414,6 +436,9 @@ public final class MonitoringService implements AutoCloseable {
                 reading.fatigue().validEyeNanos(), reading.fatigue().closedEyeNanos(), reading.fatigue().validMouthNanos(),
                 poseCalibrationFrame);
         var assessment = assessmentEngine.observe(observation, assessmentSettings, assessmentRevision);
+        timeline.observe(eyes, reading.detection(), reading.calibration(), pose, assessment,
+                new SessionRecord.Configuration(reading.profile(), control.fatigue(), pose.settings(),
+                        assessment.settings(), pose.calibration().neutral().orElse(null)));
         latest.set(new Snapshot(State.RUNNING, tracking, landmarks, fps, error, pixels, timing.receivedNanos(),
                 reading.detection(), source, reading.profile(), reading.calibration(), pose, assessment));
     }
@@ -444,11 +469,22 @@ public final class MonitoringService implements AutoCloseable {
                     failure = "Monitoring was interrupted. Restart monitoring to try again.";
                 }
                 boolean failed = !stopRequested && failure != null;
+                var summary = statistics.finish(stopRequested ? stopTime : System.nanoTime(), poseAnalysis, assessmentEngine);
+                var completion = failed ? SessionRecord.Completion.FAILED
+                        : source.isVideo() && !stopRequested ? SessionRecord.Completion.END_OF_VIDEO
+                        : SessionRecord.Completion.STOPPED;
+                latestRecord = timeline.finish(summary, completion);
                 if (!failed) {
-                    completedSummary = statistics.finish(stopRequested ? stopTime : System.nanoTime(), poseAnalysis, assessmentEngine);
+                    completedRecord = latestRecord;
+                    try {
+                        completionListener.accept(completedRecord);
+                    } catch (RuntimeException e) {
+                        LOG.log(System.Logger.Level.WARNING, "Session completion listener failed.", e);
+                    }
                 }
                 State terminal = failed ? State.FAILED : source.isVideo() && !stopRequested ? State.COMPLETED : State.IDLE;
                 latest.set(lifecycleSnapshot(terminal, failed ? failure : ""));
+                timeline = null;
                 statistics = null;
                 poseAnalysis = null;
                 assessmentEngine = null;

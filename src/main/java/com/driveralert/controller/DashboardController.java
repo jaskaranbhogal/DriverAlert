@@ -147,7 +147,7 @@ public final class DashboardController implements AutoCloseable {
     private DetectionProfile savedCalibration;
     private SessionSummary displayedSummary;
 
-    private final MonitoringService monitoring = new MonitoringService(Path.of("models"));
+    private final MonitoringService monitoring = new MonitoringService(com.driveralert.storage.AppData.modelDirectory());
     private final AlertService alerts = new AlertService();
     private final DashboardReadings readings = new DashboardReadings();
     private final EarHistory history = new EarHistory();
@@ -174,6 +174,14 @@ public final class DashboardController implements AutoCloseable {
     private long displayedSeconds = Long.MIN_VALUE;
     private Long chartUpdatedAt;
     private Preview shownPreview;
+    private java.util.function.BooleanSupplier liveViewSelected = () -> true;
+
+    public void connectHistory(com.driveralert.ui.SessionHistoryView history,
+                               java.util.function.BooleanSupplier liveViewSelected) {
+        this.liveViewSelected = liveViewSelected;
+        history.setLatestSession(monitoring::completedRecord);
+        monitoring.onCompletion(history::completedOnWorker);
+    }
 
     @FXML
     private void initialize() {
@@ -427,7 +435,9 @@ public final class DashboardController implements AutoCloseable {
         if (summary != null && summary != displayedSummary
                 && (snapshot.state() == State.IDLE || snapshot.state() == State.COMPLETED)) {
             displayedSummary = summary;
-            showSummary();
+            if (liveViewSelected.getAsBoolean()) {
+                showSummary();
+            }
         }
         if (alerts.audioStatus() != audioStatus) {
             audioStatus = alerts.audioStatus();
