@@ -3,7 +3,7 @@
 **Project:** DriverAlert — Real-Time Driver Drowsiness Detection Using Java and OpenCV  
 **Course:** CSC311 – Advanced Programming  
 **Contributors:** Jaskaran Bhogal and Dev Mondal  
-**Status:** Technical blueprint with Stage 4 calibration, video, and session summaries implemented. See [Stage 4](stage-4.md) for current contracts and verification.
+**Status** · Stage 5 adds rolling eye closure, potential yawns, blink analytics, and expanded summaries to the shared capture pipeline. See [Stage 5](stage-5.md) and [Stage 4](stage-4.md) for implemented behavior and verification.
 
 ## 1. Objective and scope
 
@@ -315,9 +315,9 @@ Collect a 3–5 second baseline of naturally open eyes with a single face in vie
 
 Example: baseline EAR 0.32 gives close threshold 0.224 and reopen threshold 0.256. These multipliers are experimental, not clinically established.
 
-### Optional rolling closure metric
+### Stage 5 fatigue indicators
 
-After core validation, calculate time classified closed divided by valid observation time over a rolling window, multiplied by 100. Exclude lost tracking from the denominator, show valid coverage, and return unavailable when coverage is insufficient. Label this an EAR-based closure percentage or PERCLOS approximation, not a validated PERCLOS implementation.
+Calculate rolling closed-eye time over valid eye time with interval trimming and independent coverage. Derive MAR from the inner-mouth LBF points and confirm sustained potential yawns through separate hysteresis. Extend the existing blink tracker with duration aggregates and extended closures. Compute event rates on the monitoring worker and publish the results for the dashboard and summary. [Stage 5 algorithms](stage-5.md)
 
 ## 8. Concurrency and resource management
 
@@ -335,9 +335,9 @@ A professional, responsive JavaFX dashboard with dark neutral surfaces, clear ty
 | Video preview | Live frames, face box, eye landmark overlay, optional overlay toggle |
 | Metrics | Left/right/average EAR, blink count, closure duration, FPS |
 | Status | Monitoring, eyes closed, caution, warning, tracking lost, error |
-| EAR chart | Recent samples, closure threshold, bounded history, gaps for missing data |
+| Analytics chart | Select EAR, MAR, or rolling closure, with thresholds for EAR and MAR and gaps for missing data |
 | Controls | Calibrate, adjust sensitivity, mute audio, select webcam/video input |
-| Optional session summary | Duration, blink count, warning count, closure events and coverage |
+| Completed session summary | Duration, eye and mouth coverage, blink and closure durations, potential yawns, and established warning statistics |
 
 Calibration and settings can be dialogs/panels rather than separate screens. Display missing values as unavailable. Show an explicit recording/file-source label when replaying footage. Audio can use an appropriately licensed bundled WAV or an original generated tone. Do not store webcam frames by default; only save consented test footage outside the repository.
 

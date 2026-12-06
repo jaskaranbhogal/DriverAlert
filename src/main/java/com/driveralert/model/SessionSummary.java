@@ -8,4 +8,14 @@ public record SessionSummary(InputSource.Type source, long wallMillis, OptionalL
                              int blinks, int cautions, int warnings, OptionalLong longestClosureMillis,
                              double averageFps, OptionalLong validTrackingMillis, OptionalLong unavailableTrackingMillis,
                              double trackingCoverage, DetectionProfile profile, boolean thresholdsChanged,
-                             boolean estimatedMediaTiming) {}
+                             boolean estimatedMediaTiming, SessionFatigueStatistics fatigue) {
+    public SessionSummary(InputSource.Type source, long wallMillis, OptionalLong mediaMillis,
+                          int blinks, int cautions, int warnings, OptionalLong longestClosureMillis,
+                          double averageFps, OptionalLong validTrackingMillis, OptionalLong unavailableTrackingMillis,
+                          double trackingCoverage, DetectionProfile profile, boolean thresholdsChanged,
+                          boolean estimatedMediaTiming) {
+        this(source, wallMillis, mediaMillis, blinks, cautions, warnings, longestClosureMillis, averageFps,
+                validTrackingMillis, unavailableTrackingMillis, trackingCoverage, profile, thresholdsChanged,
+                estimatedMediaTiming, SessionFatigueStatistics.empty());
+    }
+}

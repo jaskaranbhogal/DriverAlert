@@ -3,6 +3,7 @@ package com.driveralert.service;
 import com.driveralert.capture.InputSource;
 import com.driveralert.model.DriverStatus;
 import com.driveralert.model.EyeMetrics;
+import com.driveralert.model.FatigueSettings;
 import com.driveralert.model.MonitoringResult;
 import com.driveralert.model.MonitoringSettings;
 import com.driveralert.service.MonitoringService.Snapshot;
@@ -149,6 +150,25 @@ class MonitoringServiceTest {
         var settings = new MonitoringSettings(0.22, 0.25, 60, 500, 1_000, 2_000, 200);
         try (var service = new MonitoringService(Path.of("models"), settings)) {
             assertEquals(settings, service.latest().detection().settings());
+        }
+    }
+
+    @Test
+    void changingOnlyFatigueSettingsPreservesThePublishedWarning() throws InterruptedException {
+        var published = new CountDownLatch(1);
+        try (var service = new MonitoringService((stopping, publish) -> {
+            publish.accept(frameAt(System.nanoTime()));
+            published.countDown();
+            new CountDownLatch(1).await();
+        })) {
+            assertTrue(service.start());
+            assertTrue(published.await(3, TimeUnit.SECONDS));
+            var settings = new FatigueSettings(.60, .35, 1500, 60_000, 10_000, .70);
+            service.configure(service.latest().profile(), settings);
+            var result = service.latest().detection();
+            assertEquals(DriverStatus.DROWSINESS_WARNING, result.status());
+            assertEquals(2000, result.eyeClosureMillis());
+            assertEquals(settings, result.fatigue().settings());
         }
     }
 

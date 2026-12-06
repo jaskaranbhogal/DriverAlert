@@ -19,8 +19,16 @@ public final class EarHistory {
     private boolean gap = true;
 
     public void observe(EyeMetrics eyes, long maximumGapMillis) {
-        long timestamp = eyes.timestampNanos();
-        if (!eyes.trackingValid()) {
+        observe(eyes.timestampNanos(), eyes.trackingValid() ? eyes.averageEAR() : Double.NaN, maximumGapMillis);
+    }
+
+    public void breakTrace() {
+        gap = true;
+    }
+
+    public void observe(long timestamp, double value, long maximumGapMillis) {
+        boolean valid = Double.isFinite(value);
+        if (!valid) {
             gap = true;
         }
         if (lastObservation != null && timestamp - lastObservation <= 0) {
@@ -31,7 +39,7 @@ public final class EarHistory {
             gap = true;
         }
         lastObservation = timestamp;
-        if (!eyes.trackingValid()) {
+        if (!valid) {
             return;
         }
 
@@ -39,7 +47,7 @@ public final class EarHistory {
         if (last != null && timestamp - last.timestampNanos() < SAMPLE_INTERVAL_NANOS) {
             return;
         }
-        points.addLast(new Point(timestamp, eyes.averageEAR(), gap || last == null));
+        points.addLast(new Point(timestamp, value, gap || last == null));
         gap = false;
         expire(timestamp);
         while (points.size() > MAX_SAMPLES) {

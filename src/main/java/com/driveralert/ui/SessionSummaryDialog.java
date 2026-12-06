@@ -8,6 +8,7 @@ import javafx.geometry.Insets;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
@@ -49,9 +50,29 @@ public final class SessionSummaryDialog {
                 ? String.format(Locale.ROOT, "%.1f%%", summary.trackingCoverage() * 100) : DashboardReadings.UNAVAILABLE);
         add(grid, "Valid tracking", duration(summary.validTrackingMillis()));
         add(grid, "Unavailable tracking", duration(summary.unavailableTrackingMillis()));
-        var content = new VBox(12, heading, thresholdLabel, grid);
+        var fatigue = summary.fatigue();
+        var events = fatigue.eyeEvents();
+        var advanced = new GridPane(8, 8);
+        add(advanced, "Potential yawns", Integer.toString(fatigue.potentialYawns()));
+        add(advanced, "Longest mouth opening", duration(fatigue.longestMouthOpeningMillis()));
+        add(advanced, "Avg. completed blink", duration(events.averageBlinkMillis()));
+        add(advanced, "Longest completed blink", duration(events.longestBlinkMillis()));
+        add(advanced, "Extended closures", Integer.toString(events.extendedClosures()));
+        add(advanced, "Avg. completed closure", duration(events.averageCompletedClosureMillis()));
+        add(advanced, "Longest observed closure", duration(events.longestObservedClosureMillis()));
+        add(advanced, "Session-wide eye closure",
+                DashboardReadings.metric(true, fatigue.sessionEyeClosurePercent(), "%.1f%%"));
+        add(advanced, "Eye coverage", DashboardReadings.metric(true, fatigue.eyeCoverage() * 100, "%.1f%%"));
+        add(advanced, "Mouth coverage", DashboardReadings.metric(true, fatigue.mouthCoverage() * 100, "%.1f%%"));
+        var fatigueHeading = new Label("Session fatigue indicators");
+        fatigueHeading.getStyleClass().add("section-title");
+        var content = new VBox(12, heading, thresholdLabel, grid, fatigueHeading, advanced);
         content.setPadding(new Insets(12));
-        pane.setContent(content);
+        var scroll = new ScrollPane(content);
+        scroll.setFitToWidth(true);
+        scroll.setPrefViewportHeight(440);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        pane.setContent(scroll);
         dialog.show();
     }
 

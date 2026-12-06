@@ -7,15 +7,18 @@ import com.driveralert.capture.WebcamSource;
 import com.driveralert.detection.CalibrationService;
 import com.driveralert.detection.CalibrationService.Progress;
 import com.driveralert.detection.EyeAspectRatio;
+import com.driveralert.detection.MouthAspectRatio;
 import com.driveralert.model.DetectionProfile;
 import com.driveralert.model.DriverStatus;
-import com.driveralert.model.SessionSummary;
-import com.driveralert.service.SessionAnalysis.Action;
-import com.driveralert.service.SessionAnalysis.Control;
 import com.driveralert.model.EyeMetrics;
+import com.driveralert.model.FatigueMetrics;
+import com.driveralert.model.FatigueSettings;
 import com.driveralert.model.MonitoringResult;
 import com.driveralert.model.MonitoringSettings;
 import com.driveralert.model.Point2D;
+import com.driveralert.model.SessionSummary;
+import com.driveralert.service.SessionAnalysis.Action;
+import com.driveralert.service.SessionAnalysis.Control;
 import com.driveralert.util.ImageConverter;
 import com.driveralert.util.ModelLoader;
 import com.driveralert.vision.FaceDetector;
@@ -81,10 +84,12 @@ public final class MonitoringService implements AutoCloseable {
             return isDetectionStale(now) ? detection.trackingLost() : detection;
         }
 
-        private static Snapshot status(State state, String error, InputSource source, DetectionProfile profile) {
+        private static Snapshot status(State state, String error, InputSource source, DetectionProfile profile,
+                                       FatigueSettings fatigue) {
             long now = System.nanoTime();
             return new Snapshot(state, "Unavailable", 0, 0, error, null, now,
-                    withoutDetection(state, now, 0, profile.effective()), source, profile, Progress.idle());
+                    withoutDetection(state, now, 0, profile.effective()).withFatigue(FatigueMetrics.empty(fatigue)),
+                    source, profile, Progress.idle());
         }
 
         private static MonitoringResult withoutDetection(State state, long timestamp, double fps,
@@ -117,6 +122,7 @@ public final class MonitoringService implements AutoCloseable {
     });
     private final Session session;
     private volatile boolean landmarkOverlay = true;
+    private volatile boolean mouthOverlay;
 
     // Access these lifecycle fields only under this service's monitor.
     private boolean active;
@@ -131,13 +137,13 @@ public final class MonitoringService implements AutoCloseable {
     public MonitoringService(Path modelDirectory, MonitoringSettings settings) {
         Objects.requireNonNull(modelDirectory, "Model directory is required");
         control = new Control(new DetectionProfile(DetectionProfile.Mode.DEFAULT, settings, 0, Double.NaN), Action.APPLY);
-        latest = new AtomicReference<>(Snapshot.status(State.IDLE, "", source, control.profile()));
+        latest = new AtomicReference<>(Snapshot.status(State.IDLE, "", source, control.profile(), control.fatigue()));
         session = (stopping, ignored) -> monitor(modelDirectory, stopping);
     }
 
     MonitoringService(Session session) {
         control = new Control(DetectionProfile.defaults(), Action.APPLY);
-        latest = new AtomicReference<>(Snapshot.status(State.IDLE, "", source, control.profile()));
+        latest = new AtomicReference<>(Snapshot.status(State.IDLE, "", source, control.profile(), control.fatigue()));
         this.session = Objects.requireNonNull(session);
     }
 
@@ -147,9 +153,9 @@ public final class MonitoringService implements AutoCloseable {
         }
         active = true;
         stopRequested = false;
-        control = new Control(control.profile(), Action.APPLY);
+        control = new Control(control.profile(), control.fatigue(), Action.APPLY);
         statistics = new SessionStatistics(source.type(), System.nanoTime(), control.profile());
-        latest.set(Snapshot.status(State.STARTING, "", source, control.profile()));
+        latest.set(Snapshot.status(State.STARTING, "", source, control.profile(), control.fatigue()));
         executor.execute(this::runSession);
         return true;
     }
@@ -158,7 +164,7 @@ public final class MonitoringService implements AutoCloseable {
         if (active && !stopRequested) {
             stopRequested = true;
             stopTime = System.nanoTime();
-            latest.set(Snapshot.status(State.STOPPING, "", source, control.profile()));
+            latest.set(Snapshot.status(State.STOPPING, "", source, control.profile(), control.fatigue()));
             if (worker != null) {
                 worker.interrupt();
             }
@@ -172,15 +178,19 @@ public final class MonitoringService implements AutoCloseable {
             return false;
         }
         source = selected;
-        latest.set(Snapshot.status(State.IDLE, "", source, control.profile()));
+        latest.set(Snapshot.status(State.IDLE, "", source, control.profile(), control.fatigue()));
         return true;
     }
 
     public synchronized void configure(DetectionProfile profile) {
+        configure(profile, control.fatigue());
+    }
+
+    public synchronized void configure(DetectionProfile profile, FatigueSettings fatigue) {
         if (closed || stopRequested && active) {
             return;
         }
-        changeControl(new Control(Objects.requireNonNull(profile), Action.APPLY), Progress.idle(),
+        changeControl(new Control(Objects.requireNonNull(profile), Objects.requireNonNull(fatigue), Action.APPLY), Progress.idle(),
                 DriverStatus.TRACKING_LOST);
     }
 
@@ -190,14 +200,14 @@ public final class MonitoringService implements AutoCloseable {
                 || snapshot.calibration().state() == CalibrationService.State.COLLECTING) {
             return false;
         }
-        changeControl(new Control(control.profile(), Action.CALIBRATE), Progress.collecting(),
+        changeControl(new Control(control.profile(), control.fatigue(), Action.CALIBRATE), Progress.collecting(),
                 DriverStatus.CALIBRATING);
         return true;
     }
 
     public synchronized void cancelCalibration() {
         if (latest.get().calibration().state() == CalibrationService.State.COLLECTING) {
-            changeControl(new Control(control.profile(), Action.CANCEL), Progress.canceled(), DriverStatus.TRACKING_LOST);
+            changeControl(new Control(control.profile(), control.fatigue(), Action.CANCEL), Progress.canceled(), DriverStatus.TRACKING_LOST);
         }
     }
 
@@ -206,13 +216,19 @@ public final class MonitoringService implements AutoCloseable {
         var before = latest.get();
         if (before.state() == State.RUNNING) {
             var previous = before.detection();
-            var detection = new MonitoringResult(status, EyeMetrics.unavailable(previous.eyeMetrics().timestampNanos()),
-                    0, previous.blinkCount(), previous.warningCount(), before.fps(), next.profile().effective());
+            var fatigue = previous.fatigue().withoutObservation(next.fatigue());
+            boolean onlyFatigue = next.action() == Action.APPLY && next.profile().equals(before.profile())
+                    && !next.fatigue().equals(previous.fatigue().settings())
+                    && before.calibration().state() != CalibrationService.State.COLLECTING;
+            var detection = onlyFatigue ? previous.withFatigue(fatigue)
+                    : new MonitoringResult(status, EyeMetrics.unavailable(previous.eyeMetrics().timestampNanos()),
+                            0, previous.blinkCount(), previous.warningCount(), before.fps(),
+                            next.profile().effective(), fatigue);
             latest.set(new Snapshot(before.state(), before.tracking(), before.landmarks(), before.fps(),
                     before.error(), before.preview(), before.timestampNanos(), detection, source, next.profile(),
                     calibration));
         } else {
-            latest.set(Snapshot.status(before.state(), before.error(), source, next.profile()));
+            latest.set(Snapshot.status(before.state(), before.error(), source, next.profile(), next.fatigue()));
         }
     }
 
@@ -228,6 +244,10 @@ public final class MonitoringService implements AutoCloseable {
         landmarkOverlay = visible;
     }
 
+    public void setMouthOverlay(boolean visible) {
+        mouthOverlay = visible;
+    }
+
     private synchronized boolean stopping() {
         return stopRequested || Thread.currentThread().isInterrupted();
     }
@@ -238,17 +258,18 @@ public final class MonitoringService implements AutoCloseable {
         }
     }
 
-    private synchronized void publishFrame(SessionAnalysis analysis, EyeMetrics eyes, String tracking, int landmarks,
-                                           double fps, String error, ImageConverter.Preview pixels,
+    private synchronized void publishFrame(SessionAnalysis analysis, EyeMetrics eyes, double mar, String tracking,
+                                           int landmarks, double fps, String error, ImageConverter.Preview pixels,
                                            FrameSource.FrameTime timing, long published) {
         if (stopRequested) {
             return;
         }
-        var reading = analysis.observe(control, eyes, fps, timing.receivedNanos());
+        var reading = analysis.observe(control, eyes, mar, timing.reliable(), fps, timing.receivedNanos());
         if (!reading.profile().equals(control.profile())) {
-            control = new Control(reading.profile(), Action.APPLY);
+            control = new Control(reading.profile(), control.fatigue(), Action.APPLY);
         }
         statistics.observe(eyes, reading.detection(), published, reading.profile(), timing.reliable());
+        statistics.observeFatigue(reading.fatigue());
         latest.set(new Snapshot(State.RUNNING, tracking, landmarks, fps, error, pixels, timing.receivedNanos(),
                 reading.detection(), source, reading.profile(), reading.calibration()));
     }
@@ -283,7 +304,7 @@ public final class MonitoringService implements AutoCloseable {
                     completedSummary = statistics.finish(stopRequested ? stopTime : System.nanoTime());
                 }
                 State terminal = failed ? State.FAILED : source.isVideo() && !stopRequested ? State.COMPLETED : State.IDLE;
-                latest.set(Snapshot.status(terminal, failed ? failure : "", source, control.profile()));
+                latest.set(Snapshot.status(terminal, failed ? failure : "", source, control.profile(), control.fatigue()));
                 statistics = null;
                 worker = null;
                 active = false;
@@ -320,7 +341,8 @@ public final class MonitoringService implements AutoCloseable {
                 return;
             }
             source.open();
-            var analysis = new SessionAnalysis(latest.get().profile());
+            var initial = latest.get();
+            var analysis = new SessionAnalysis(initial.profile(), initial.detection().fatigue().settings());
             long fpsWindowStart = System.nanoTime();
             int framesInWindow = 0;
             double fps = 0;
@@ -354,7 +376,7 @@ public final class MonitoringService implements AutoCloseable {
                 }
 
                 frame.copyTo(preview);
-                annotator.draw(preview, faces, landmarkOverlay ? landmarks : List.of());
+                annotator.draw(preview, faces, landmarks, landmarkOverlay, mouthOverlay);
                 var pixels = ImageConverter.copy(preview, bgra);
                 framesInWindow++;
                 long now = System.nanoTime();
@@ -365,11 +387,12 @@ public final class MonitoringService implements AutoCloseable {
                     framesInWindow = 0;
                 }
                 if (!timing.reliable() && error.isEmpty()) {
-                    error = "Video frame timing was estimated. Eye closure timing is unavailable for this frame.";
+                    error = "Video frame timing was estimated. Fatigue measurements are unavailable for this frame.";
                 }
                 var eyes = timing.reliable() ? measureEyes(landmarks, timing.observationNanos())
                         : EyeMetrics.unavailable(timing.observationNanos());
-                publishFrame(analysis, eyes, tracking, landmarks.size(), fps, error, pixels, timing, now);
+                double mar = timing.reliable() ? measureMouth(landmarks) : Double.NaN;
+                publishFrame(analysis, eyes, mar, tracking, landmarks.size(), fps, error, pixels, timing, now);
             }
         }
     }
@@ -378,12 +401,24 @@ public final class MonitoringService implements AutoCloseable {
         if (landmarks.size() != LandmarkDetector.LANDMARK_COUNT) {
             return EyeMetrics.unavailable(timestamp);
         }
-        return EyeAspectRatio.measure(eye(landmarks, LandmarkDetector.SECOND_EYE_START),
-                eye(landmarks, LandmarkDetector.FIRST_EYE_START), timestamp);
+        var left = contour(landmarks, LandmarkDetector.SECOND_EYE_START, LandmarkDetector.EYE_POINT_COUNT);
+        var right = contour(landmarks, LandmarkDetector.FIRST_EYE_START, LandmarkDetector.EYE_POINT_COUNT);
+        return hasEyeWidth(left) && hasEyeWidth(right)
+                ? EyeAspectRatio.measure(left, right, timestamp) : EyeMetrics.unavailable(timestamp);
     }
 
-    private static Point2D[] eye(List<LandmarkDetector.Landmark> landmarks, int start) {
-        var points = new Point2D[LandmarkDetector.EYE_POINT_COUNT];
+    static double measureMouth(List<LandmarkDetector.Landmark> landmarks) {
+        return landmarks.size() == LandmarkDetector.LANDMARK_COUNT
+                ? MouthAspectRatio.calculate(contour(landmarks, MouthAspectRatio.FIRST_INDEX,
+                        MouthAspectRatio.POINT_COUNT)) : Double.NaN;
+    }
+
+    private static boolean hasEyeWidth(Point2D[] points) {
+        return points[0] != null && points[3] != null && points[0].distanceTo(points[3]) >= 1;
+    }
+
+    private static Point2D[] contour(List<LandmarkDetector.Landmark> landmarks, int start, int count) {
+        var points = new Point2D[count];
         for (int i = 0; i < points.length; i++) {
             var landmark = landmarks.get(start + i);
             if (landmark != null) {
