@@ -1,4 +1,4 @@
-# Eye and mouth detection
+# Eye, mouth and head pose detection
 
 DriverAlert computes a dimensionless Eye Aspect Ratio (EAR) from each eye's six LBF landmark points. It uses the subject's right eye at zero-based indices 36–41 and left eye at 42–47. Each contour is ordered from one corner, across two upper lid points, to the opposite corner, then back along the lower lid.
 
@@ -40,3 +40,7 @@ During a webcam calibration attempt, collection replaces ordinary closure classi
 ## Stage 5 fatigue analytics
 
 The worker reuses the EAR classifier state to accumulate rolling closed and valid time. Only intervals bounded by adjacent reliable observations qualify. The older observation determines the interval state and the rolling boundary clips partial intervals. The default 60-second window requires 10 valid seconds and 70% coverage. Blink frequency counts completed blinks per valid eye minute. Extended closures exceed the configured maximum normal blink duration. MAR uses the average of distances 61–67, 62–66 and 63–65 divided by the mouth width between 60 and 64. Potential yawns use independent MAR hysteresis with defaults of 0.45, 0.35, and 1,500 ms observed opening. [Stage 5 formulas and timing](stage-5.md)
+
+## Stage 6 head pose and orientation
+
+Six 2D-to-3D correspondences feed OpenCV's SQPnP solver. Rodrigues provides the rotation matrix for a Z–Y–X Euler decomposition. Normalized reprojection error gates each pose, and variable-time shortest-arc smoothing feeds the orientation and nod detectors. Positive pitch points downward, positive yaw turns the subject to their right, and positive roll rotates clockwise in unmirrored preview coordinates. [Stage 6 coordinate model and algorithms](stage-6.md)

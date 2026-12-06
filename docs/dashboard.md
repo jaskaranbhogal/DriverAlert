@@ -80,3 +80,7 @@ The source row selects a webcam or a local clip, controls calibration, and opens
 ## Stage 5 controls
 
 Use the chart selector to switch between EAR, MAR and rolling eye closure. MAR shows the active opening threshold. The fatigue panel separates current mouth readings, running session totals, and rolling closure and frequency. The independent coverage figures show how much source time was valid for each metric. After Stop or EOF, the summary includes session-wide measurements from the worker. [Stage 5 controls and semantics](stage-5.md)
+
+## Stage 6 controls
+
+Expand **Head pose** for angles, current orientation, fit quality, session counters, and neutral webcam calibration. Select **Head pose** from the analytics dropdown for the three signed angle traces. **Settings → Head pose settings…** configures the experimental thresholds and projected preview axes. **Last summary** adds coverage, sustained orientations and completed potential nods. [Stage 6 controls and semantics](stage-6.md)

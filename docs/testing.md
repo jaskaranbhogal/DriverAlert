@@ -45,3 +45,11 @@ Run the webcam steps above while seated and stationary. The packaged decoder can
 5. Stop the webcam or play the recording through EOF. Open **Last summary**, check independent coverages, duration statistics, counts, and the session-wide eye-closure percentage. Start or replay and confirm fresh active totals and retention of the previous completed summary until the next completion.
 
 The deterministic tests cover irregular observation timing, interval clipping, tracking loss, settings and calibration resets, independent landmark geometry, and worker-to-dashboard data. Use the [Stage 5 verification notes](stage-5.md#verification-and-limitations) to distinguish what ran from outstanding hardware tests.
+
+## Stage 6 acceptance
+
+1. Run `./mvnw javafx:run` while seated and stationary. Start the webcam, expand **Head pose**, and check fit error and relative angles. In **Settings → Head pose settings…**, turn on the axes and select the **Head pose** chart. Confirm the axes stay attached to the nose as the preview resizes.
+2. Choose **Calibrate neutral** and hold still facing forward. Check progress and that successful calibration moves the three angle readings near zero. Cancel a retry, then try one with unstable tracking. Check that the prior baseline remains active. Reset the neutral pose and independently exercise EAR calibration.
+3. Briefly turn left and right, then sustain each turn for more than two seconds where tracking permits. Check the direction labels, recovery, and event counts. Make a small motion and then a pronounced down-and-return nod within 2.5 seconds. Verify only the completed potential nod increases its count. Leave the view during another motion and verify an interrupted movement cannot count.
+4. Check that the projected axes, current pose and chart traces clear or break when tracking is lost. Check that a pose-only setting change leaves the EAR warning path usable and that ordinary orientation and nod events are silent.
+5. Stop and read the pose analytics in **Last summary**. Replay a consented or generated local recording with a face and tracking loss. Verify preview, axes, media-time history, the EOF summary, and fresh active counters on Replay. Close the app while streaming to check cleanup. [Stage 6 verification notes](stage-6.md#verification-and-limitations)

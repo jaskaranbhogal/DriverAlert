@@ -67,6 +67,10 @@ For a future alert consumer, enter the audible warning on transition to effectiv
 
 `Snapshot.source()` identifies webcam versus video, `profile()` conveys the threshold mode and base values, and `calibration()` carries progress and the most recent attempt outcome in the current session. Treat `timestampNanos()` as a wall-clock value. For media charts use the observation timestamp in `EyeMetrics`. Do not compare media timestamps directly to `System.nanoTime()`.
 
+## Stage 6 head pose metrics
+
+`Snapshot.poseAt(now)` returns effective head pose data with stale observations and axes cleared. `pose()` holds the raw immutable published reading including `estimate()`, optional smoothed `relative()` angles, `orientation()`, confirmation state, count and last nod, and `calibration()`. Pose chart samples use the observation timestamp already exposed through `EyeMetrics`. `segment()` marks continuity breaks. Head pose settings are submitted through `configurePose`, independently of fatigue and EAR settings. `calibratePose()` is accepted during live webcam capture. `cancelPoseCalibration()`, `resetPoseNeutral()`, and `resetPose()` control the attempt or baseline. `SessionSummary.pose()` provides session aggregates after normal completion. [Stage 6 timing and calibration](stage-6.md)
+
 ## Stage 5 fatigue metrics
 
 `MonitoringResult.fatigue()` publishes immutable `FatigueMetrics`, including active fatigue settings, independent `MouthMetrics`, eye event durations and counts, rolling eye-closure percentage, blink and yawn rates per valid minute, and eye and mouth coverage fractions. Unavailable ratios and rates are NaN. Unavailable event durations use `OptionalLong.empty()`. The `eyeSegment()` and `mouthSegment()` values change across breaks in fatigue chart continuity. JavaFX should read effective results from `detectionAt(now)`. Staleness clears current mouth measurements and rolling readouts and retains historical event totals and durations.
