@@ -1,5 +1,6 @@
 package com.driveralert.service;
 
+import com.driveralert.capture.InputSource;
 import com.driveralert.model.DriverStatus;
 import com.driveralert.model.EyeMetrics;
 import com.driveralert.model.MonitoringResult;
@@ -22,6 +23,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -57,6 +60,7 @@ class MonitoringServiceTest {
                 assertEquals(State.RUNNING, service.latest().state());
                 assertEquals(2, service.latest().detection().blinkCount());
                 assertFalse(service.start());
+                assertFalse(service.selectSource(InputSource.video(Path.of("fixture.mp4"))));
 
                 service.stop();
                 assertTrue(cleaningUp.await(3, TimeUnit.SECONDS));
@@ -145,6 +149,40 @@ class MonitoringServiceTest {
         var settings = new MonitoringSettings(0.22, 0.25, 60, 500, 1_000, 2_000, 200);
         try (var service = new MonitoringService(Path.of("models"), settings)) {
             assertEquals(settings, service.latest().detection().settings());
+        }
+    }
+
+    @Test
+    void videoCompletionPublishesSummaryAndAllowsSwitchingAndReplay() throws InterruptedException {
+        var entered = new Semaphore(0);
+        var finish = new Semaphore(0);
+        try (var service = new MonitoringService((stopping, publish) -> {
+            entered.release();
+            finish.acquire();
+        })) {
+            var video = InputSource.video(Path.of("fixture.mp4"));
+            assertTrue(service.selectSource(video));
+            assertTrue(service.start());
+            assertTrue(entered.tryAcquire(3, TimeUnit.SECONDS));
+            assertFalse(service.calibrate());
+            assertFalse(service.selectSource(InputSource.webcam()));
+            finish.release();
+
+            awaitState(service, State.COMPLETED);
+            var prior = service.completedSummary();
+            assertNotNull(prior);
+            assertEquals(InputSource.Type.VIDEO, prior.source());
+            assertEquals(DriverStatus.IDLE, service.latest().detection().status());
+            assertNull(service.latest().preview());
+            assertTrue(service.start());
+            assertTrue(entered.tryAcquire(3, TimeUnit.SECONDS));
+            assertSame(prior, service.completedSummary());
+            finish.release();
+            awaitState(service, State.COMPLETED);
+
+            assertTrue(service.selectSource(InputSource.webcam()));
+            assertEquals(State.IDLE, service.latest().state());
+            assertEquals(InputSource.Type.WEBCAM, service.latest().source().type());
         }
     }
 

@@ -61,7 +61,7 @@ class AlertServiceTest {
 
     @Test
     void unavailableTrackingAndInactiveSessionsStopAlarmAndPermitRestart() throws Exception {
-        for (var clearingState : List.of(TRACKING_LOST, IDLE, ERROR)) {
+        for (var clearingState : List.of(TRACKING_LOST, IDLE, ERROR, DriverStatus.CALIBRATING)) {
             update(DROWSINESS_WARNING);
             assertEquals("start", playback.calls.getLast());
             update(clearingState);

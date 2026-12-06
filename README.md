@@ -6,6 +6,7 @@ DriverAlert is a Java-based research prototype for real-time driver drowsiness d
 - Session dashboard with left, right, and average Eye Aspect Ratio (EAR), blinks, continuous eye closure, warning events, processing FPS, and session duration.
 - A rolling 45-second EAR graph with the active closure threshold and gaps when tracking is unavailable.
 - Text and color cues for tracking, caution, and prolonged eye closure, plus an optional looping warning tone.
+- Personalized EAR calibration, adjustable thresholds and durations, recorded video playback, and completed session summaries.
 
 Tracking requires one frontal face and valid measurements from both eyes. **Settings** controls the landmark overlay, EAR graph visibility, audible warnings, and volume on compatible audio devices.
 
@@ -30,7 +31,11 @@ cd DriverAlert
 ./mvnw javafx:run
 ```
 
-To check out Stage 3 before it lands on main, run `git switch feature/dashboard` after cloning. Run the setup and Maven commands from the project root so the app can find `models/`. Maven `clean verify` compiles and runs automated tests without a desktop, camera, or model files. Use `./mvnw clean compile` or `./mvnw clean test` to run the individual build steps.
+Run the setup and Maven commands from the project root so the app can find `models/`. Maven `clean verify` compiles and runs automated tests without a desktop, camera, or model files. Use `./mvnw clean compile` or `./mvnw clean test` to run the individual build steps.
+
+## Stage 4 controls
+
+Choose **Open video** and **Play video** to analyze a local recording, or choose **Webcam** and **Start**. While a webcam session is running, use **Calibrate** for a five-second personalized baseline. Open **Settings** to choose threshold mode, sensitivity, and caution or warning duration. **Last summary** opens the completed session's metrics. [Stage 4 guide](docs/stage-4.md)
 
 ## Verify with a webcam
 
@@ -40,7 +45,7 @@ To check out Stage 3 before it lands on main, run `git switch feature/dashboard`
 4. Move out of view, then have two people enter the frame. Confirm that tracking becomes unavailable and the landmark count drops to zero in both cases. Return to one visible face to confirm tracking recovers.
 5. Click **Stop**. Confirm that the preview clears, Camera shows **Disconnected**, and the webcam indicator turns off. Start again and confirm the preview resumes. Close the window while streaming and verify the camera indicator turns off again.
 
-Run the webcam and audio acceptance checklist on a Mac while seated and stationary. The default thresholds are experimental and use one second for caution and two seconds for warning. Cloud verification covered dashboard startup and the camera-error path. Live camera and speaker tests remain pending. [Hardware acceptance checklist](docs/dashboard.md#hardware-acceptance-on-macos)
+Run the webcam and audio acceptance checklist on a Mac while seated and stationary. The default thresholds are experimental and use one second for caution and two seconds for warning. [Hardware acceptance checklist](docs/dashboard.md#hardware-acceptance-on-macos)
 
 ## Troubleshooting
 
@@ -53,6 +58,8 @@ Run the webcam and audio acceptance checklist on a Mac while seated and stationa
 | Preview works but tracking is unavailable | Face the camera in even lighting, bring your face fully into view, and check that only one person is in the frame. |
 
 ## Documentation
+
+- [Stage 4 calibration, recorded video, and summaries](docs/stage-4.md)
 
 - [Dashboard, screenshots, and Stage 3 verification](docs/dashboard.md)
 - [Implementation plan](docs/Implementation%20plan.md)

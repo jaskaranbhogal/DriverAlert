@@ -31,12 +31,13 @@ public final class WebcamSource implements FrameSource {
     }
 
     @Override
-    public long read(Mat destination) throws IOException {
+    public FrameTime read(Mat destination) throws IOException {
         try {
             if (!capture.read(destination) || destination.empty()) {
                 throw new IOException(READ_ERROR);
             }
-            return System.nanoTime();
+            long now = System.nanoTime();
+            return new FrameTime(now, now, true);
         } catch (RuntimeException e) {
             throw new IOException(READ_ERROR, e);
         }

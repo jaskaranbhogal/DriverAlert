@@ -222,3 +222,31 @@
 .dashboard:compact .panel { -fx-padding: 12; }
 .dashboard:compact .status-panel { -fx-padding: 8 12; }
 .dashboard:compact .metric { -fx-padding: 7 6; }
+
+.summary-dialog {
+    -fx-background-color: #15191f;
+}
+
+.preferences .text-field, .preferences .choice-box, .preferences .context-menu {
+    -fx-background-color: #1b2a3a;
+    -fx-background-radius: 5;
+    -fx-border-color: #3a5167;
+    -fx-border-radius: 5;
+    -fx-text-fill: #e8f2fa;
+}
+.preferences .text-field:focused, .preferences .choice-box:focused {
+    -fx-border-color: #8ee7f9;
+}
+
+.monitoring-viewport, .monitoring-viewport > .viewport,
+.monitoring-viewport > .scroll-bar > .track {
+    -fx-background-color: transparent;
+}
+
+.monitoring-viewport > .scroll-bar {
+    -fx-background-color: #142130;
+}
+
+.monitoring-viewport > .scroll-bar > .thumb {
+    -fx-background-color: #3a5167;
+}

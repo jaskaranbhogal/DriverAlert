@@ -5,12 +5,16 @@ import java.util.concurrent.TimeUnit;
 
 /** Counts completed episodes using classification and elapsed time supplied by the detector. */
 public final class BlinkTracker {
-    private final long minimumNanos;
-    private final long maximumNanos;
+    private long minimumNanos;
+    private long maximumNanos;
     private boolean candidate;
     private int count;
 
     public BlinkTracker(MonitoringSettings settings) {
+        updateSettings(settings);
+    }
+
+    void updateSettings(MonitoringSettings settings) {
         minimumNanos = TimeUnit.MILLISECONDS.toNanos(settings.minimumBlinkMillis());
         maximumNanos = TimeUnit.MILLISECONDS.toNanos(settings.maximumBlinkMillis());
     }

@@ -2,7 +2,7 @@
 
 ## Service and snapshots
 
-Use `MonitoringService(Path modelDirectory)` for defaults or `MonitoringService(Path, MonitoringSettings)` for custom settings. Constructor arguments are non-null. Settings stay fixed for the lifetime of the service. Share the service instance between controls and the snapshot consumer.
+Use `MonitoringService(Path modelDirectory)` for defaults or `MonitoringService(Path, MonitoringSettings)` for custom settings. Constructor arguments are non-null. Stage 4 applies immutable detection profiles between observations and publishes the current profile in each snapshot. Share the service instance between controls and the snapshot consumer.
 
 | API | Behavior |
 | --- | --- |
@@ -14,13 +14,13 @@ Use `MonitoringService(Path modelDirectory)` for defaults or `MonitoringService(
 
 | `Snapshot` accessor | Type and meaning |
 | --- | --- |
-| `state()` | `MonitoringService.State`. `IDLE` is disconnected, `STARTING` is initialization, `RUNNING` is streaming, `STOPPING` is cleanup, and `FAILED` is a terminal session error. |
+| `state()` | `MonitoringService.State`. `IDLE` is disconnected, `STARTING` is initialization, `RUNNING` is streaming, `STOPPING` is cleanup, `COMPLETED` marks media EOF, and `FAILED` is a terminal session error. |
 | `tracking()` | Non-null descriptive face/landmark tracking string. Use `detectionAt(now).status()` for detection and alert logic. |
 | `landmarks()` | Number of fitted landmarks for the frame, usually 0 or 68. |
 | `fps()` | Measured processing frames per second. Zero before the first rate sample or while inactive. |
 | `error()` | Non-null error text. Empty string when there is no current error. |
 | `preview()` | Nullable preview. Its dimensions are in pixels. `pixels()` gives a read-only BGRA buffer, four bytes per pixel with opaque alpha. |
-| `timestampNanos()` | Monotonic capture timestamp for a frame, or publication timestamp for a lifecycle snapshot. Compare only with timestamps on the same clock. Values can be negative. |
+| `timestampNanos()` | Monotonic wall-clock receive timestamp for a frame, or publication timestamp for a lifecycle snapshot. Compare only with timestamps on the same clock. Values can be negative. |
 | `isStale(long now)` | Camera/UI watchdog. True after 3 seconds in `RUNNING` or `STOPPING`, or 20 seconds in `STARTING`. |
 | `detection()` | Non-null detection result as published for that snapshot. |
 | `isDetectionStale(long now)` | True for a running snapshot older than the configured maximum observation gap. |
@@ -44,12 +44,12 @@ Use the camera state for Start/Stop controls and `isStale(now)` to hide an expir
 
 `MonitoringResult` is a record. `status()`, `eyeMetrics()`, and `settings()` are non-null. `eyeClosureMillis()` is the current observed episode in whole milliseconds and zero outside active closure. `blinkCount()` and `warningCount()` are the completed session event totals. A warning event is counted when a closure reaches the warning state. `framesPerSecond()` matches the measurement in the published snapshot.
 
-`EyeMetrics` is a record with `leftEAR()`, `rightEAR()`, `averageEAR()`, `trackingValid()`, and `timestampNanos()`. The average is computed from the two dimensionless ratios. Left and right refer to the subject. All three ratios are finite and nonnegative when valid, or `Double.NaN` when unavailable. Use `trackingValid()` before displaying or plotting EAR. The timestamp identifies the originating frame even when its measurements are unavailable. For lifecycle snapshots it identifies when the snapshot was made.
+`EyeMetrics` is a record with `leftEAR()`, `rightEAR()`, `averageEAR()`, `trackingValid()`, and `timestampNanos()`. The average is computed from the two dimensionless ratios. Left and right refer to the subject. All three ratios are finite and nonnegative when valid, or `Double.NaN` when unavailable. Use `trackingValid()` before displaying or plotting EAR. The timestamp is webcam observation time or normalized video presentation time, even when measurements are unavailable. For lifecycle snapshots it identifies when the snapshot was made.
 
 | `DriverStatus` | Meaning |
 | --- | --- |
 | `IDLE` | Capture is idle, starting, or stopping. Session counters and closure are zero. |
-| `CALIBRATING` | Reserved for a later stage. |
+| `CALIBRATING` | Collecting a webcam baseline. No active closure or warning; completed events are retained. |
 | `MONITORING` | Valid tracking with eyes classified open. |
 | `EYES_CLOSED` | Valid tracking with closed eyes and closure below caution duration. |
 | `CAUTION` | Observed closure at or above caution duration and below warning duration. |
@@ -60,3 +60,11 @@ Use the camera state for Start/Stop controls and `isStale(now)` to hide an expir
 `MonitoringSettings.defaults()` returns the prototype settings. The settings record exposes `closureThreshold()`, `reopeningThreshold()`, `minimumBlinkMillis()`, `maximumBlinkMillis()`, `cautionMillis()`, `warningMillis()`, and `maximumObservationGapMillis()`. Thresholds are positive finite ratios. Durations must be positive and fit in nanoseconds, with minimum blink ≤ maximum blink < caution < warning. See [Algorithms](algorithms.md) for the values.
 
 For a future alert consumer, enter the audible warning on transition to effective `DROWSINESS_WARNING`. Stop it as soon as effective status leaves that state. `warningCount()` increments once per closure and may jump between polls since snapshots are coalesced. A fresh session resets both counters, including after a failure. Tests or mock dashboards can construct immutable results with the public records and use `MonitoringResult.withoutObservation(...)` to create idle, error, or tracking-unavailable fixtures.
+
+## Source, calibration, and completed sessions
+
+`selectSource(InputSource)` accepts a webcam or a local video path while the worker is idle. Stop and wait for cleanup before switching. Video EOF publishes `COMPLETED` after release. `configure(DetectionProfile)` updates effective thresholds and durations between observations. `calibrate()` starts an attempt during webcam monitoring and `cancelCalibration()` cancels an active attempt. The worker resets pending episodes at these boundaries while retaining completed counts.
+
+`Snapshot.source()` identifies webcam versus video, `profile()` conveys the threshold mode and base values, and `calibration()` carries progress and the most recent attempt outcome in the current session. Treat `timestampNanos()` as a wall-clock value. For media charts use the observation timestamp in `EyeMetrics`. Do not compare media timestamps directly to `System.nanoTime()`.
+
+`completedSummary()` is nullable before the first completed session, and replaces the previous summary only after Stop or normal EOF. Durations with unavailable measurements use `OptionalLong.empty()`, and unavailable coverage and FPS use NaN. See [summary semantics](stage-4.md#summary-semantics).
