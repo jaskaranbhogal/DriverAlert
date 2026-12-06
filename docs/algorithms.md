@@ -44,3 +44,7 @@ The worker reuses the EAR classifier state to accumulate rolling closed and vali
 ## Stage 6 head pose and orientation
 
 Six 2D-to-3D correspondences feed OpenCV's SQPnP solver. Rodrigues provides the rotation matrix for a Z–Y–X Euler decomposition. Normalized reprojection error gates each pose, and variable-time shortest-arc smoothing feeds the orientation and nod detectors. Positive pitch points downward, positive yaw turns the subject to their right, and positive roll rotates clockwise in unmirrored preview coordinates. [Stage 6 coordinate model and algorithms](stage-6.md)
+
+## Stage 7 combined assessment
+
+Five normalized contributions use maximum weights of 35 for sustained closure, 30 for rolling closure, 15 for yawning, 10 for extended blink behavior and 10 for completed potential nods. The pure Java engine clips source-time intervals at the configured rolling boundary and uses separate channel coverage. A partial assessment exposes observed points and the maximum including unresolved weights. [Stage 7 formulas and worked examples](stage-7.md)

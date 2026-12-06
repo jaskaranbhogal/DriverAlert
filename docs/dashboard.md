@@ -84,3 +84,7 @@ Use the chart selector to switch between EAR, MAR and rolling eye closure. MAR s
 ## Stage 6 controls
 
 Expand **Head pose** for angles, current orientation, fit quality, session counters, and neutral webcam calibration. Select **Head pose** from the analytics dropdown for the three signed angle traces. **Settings → Head pose settings…** configures the experimental thresholds and projected preview axes. **Last summary** adds coverage, sustained orientations and completed potential nods. [Stage 6 controls and semantics](stage-6.md)
+
+## Stage 7 controls
+
+Expand **Fatigue assessment** to see the experimental score, evidence coverage, per-indicator bars, and current explanations. When an enabled channel is unavailable, the gauge is hidden and the panel shows the possible score range. Choose **Fatigue score** from the chart selector. **Settings → Assessment settings…** edits weights, coverage, transition delays and optional combined audio. Existing volume and mute controls apply to both sound types. The driver warning remains in the status banner, and orientation remains in **Head pose**. [Stage 7 dashboard and session semantics](stage-7.md)

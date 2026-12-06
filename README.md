@@ -9,6 +9,7 @@ DriverAlert is a Java-based research prototype for real-time driver drowsiness d
 - Personalized EAR calibration, adjustable thresholds and durations, recorded video playback, and completed session summaries.
 - Rolling eye closure, inner-mouth tracking, potential yawns, blink duration and frequency, plus independent eye and mouth coverage.
 - Estimated 3D head pose, neutral calibration, potential nods, sustained orientation events, projected axes, and pose session statistics.
+- Explainable experimental fatigue score, independent evidence coverage, configurable notifications, and completed assessment summaries.
 
 Tracking requires one frontal face. Eye classification requires two valid eye measurements, and mouth tracking uses the inner-mouth contour. **Settings** controls the landmark overlay, EAR graph visibility, audible warnings, and volume on compatible audio devices.
 
@@ -43,6 +44,8 @@ The fatigue panel shows current MAR and mouth status, potential yawns, average b
 
 Expand **Head pose** for relative angles, tracking quality, orientation and neutral calibration. Choose **Head pose** in the chart selector for pitch, yaw and roll. **Settings → Head pose settings…** enables the axes and changes the experimental thresholds. [Stage 6 guide](docs/stage-6.md)
 
+Expand **Fatigue assessment** to see the score or partial range, supporting evidence, and available weight. Select **Fatigue score** for the history trace, or open **Settings → Assessment settings…** to change scoring and combined notifications. [Stage 7 guide](docs/stage-7.md)
+
 ## Verify with a webcam
 
 1. On macOS, open **System Settings → Privacy & Security → Camera**. If prompted when first starting monitoring, grant access to the terminal or IDE that launched the app. After granting access, click **Start** again. Relaunch the terminal or IDE if macOS asks.
@@ -65,6 +68,7 @@ Run the webcam and audio acceptance checklist on a Mac while seated and stationa
 
 ## Documentation
 
+- [Stage 7 combined scoring, evidence and alerts](docs/stage-7.md)
 - [Stage 6 head pose, calibration, and orientation](docs/stage-6.md)
 - [Stage 5 fatigue indicators, settings, and verification](docs/stage-5.md)
 - [Stage 4 calibration, recorded video, and summaries](docs/stage-4.md)
