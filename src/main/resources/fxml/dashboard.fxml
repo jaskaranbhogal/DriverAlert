@@ -7,6 +7,7 @@
 <?import javafx.scene.control.ChoiceBox?>
 <?import javafx.scene.control.ProgressBar?>
 <?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.TitledPane?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.Slider?>
 <?import javafx.scene.control.ScrollPane?>
@@ -60,7 +61,8 @@
     <VBox fx:id="settingsPanel" styleClass="panel,preferences" visible="false" spacing="8">
         <HBox alignment="CENTER_LEFT" spacing="18">
             <CheckBox fx:id="landmarkOverlay" text="Show landmarks" selected="true"/>
-            <CheckBox fx:id="showGraph" text="Show EAR graph" selected="true"/>
+            <CheckBox fx:id="mouthOverlay" text="Mouth points"/>
+            <CheckBox fx:id="showGraph" text="Show analytics chart" selected="true"/>
             <CheckBox fx:id="audibleWarnings" text="Audible warnings" selected="true"/>
             <Region HBox.hgrow="ALWAYS"/>
             <Label text="Alarm volume" styleClass="muted"/>
@@ -87,6 +89,22 @@
             <Button fx:id="applyDetection" text="Apply" onAction="#applyDetectionSettings"/>
             <Button fx:id="resetDetection" text="Reset detection defaults" onAction="#resetDetectionSettings"/>
         </FlowPane>
+        <TitledPane text="Experimental fatigue settings" expanded="false">
+            <FlowPane hgap="9" vgap="7">
+                <Label text="MAR open" styleClass="muted"/>
+                <TextField fx:id="mouthOpenThreshold" prefColumnCount="5" accessibleText="MAR open"/>
+                <Label text="MAR close" styleClass="muted"/>
+                <TextField fx:id="mouthCloseThreshold" prefColumnCount="5" accessibleText="MAR close"/>
+                <Label text="Yawn (ms)" styleClass="muted"/>
+                <TextField fx:id="yawnDuration" prefColumnCount="5" accessibleText="Yawn (ms)"/>
+                <Label text="Window (s)" styleClass="muted"/>
+                <TextField fx:id="rollingWindow" prefColumnCount="5" accessibleText="Window (s)"/>
+                <Label text="Valid time (s)" styleClass="muted"/>
+                <TextField fx:id="minimumValid" prefColumnCount="5" accessibleText="Valid time (s)"/>
+                <Label text="Coverage (%)" styleClass="muted"/>
+                <TextField fx:id="minimumCoverage" prefColumnCount="5" accessibleText="Coverage (%)"/>
+            </FlowPane>
+        </TitledPane>
         <Label fx:id="settingsMessage" styleClass="muted" wrapText="true" visible="false"
                managed="${settingsMessage.visible}"/>
         <Label fx:id="audioNote" styleClass="muted" visible="false" managed="${audioNote.visible}" wrapText="true"/>
@@ -168,15 +186,55 @@
                     </GridPane>
                 </VBox>
 
+                <VBox styleClass="panel,metrics-panel" spacing="8">
+                    <HBox alignment="CENTER_LEFT" spacing="8">
+                        <Label text="Fatigue indicators" styleClass="section-title"/>
+                        <Region HBox.hgrow="ALWAYS"/>
+                        <Label fx:id="mouthStatus" styleClass="muted"/>
+                    </HBox>
+                    <GridPane hgap="7" vgap="7">
+                        <columnConstraints>
+                            <ColumnConstraints percentWidth="33.33"/>
+                            <ColumnConstraints percentWidth="33.33"/>
+                            <ColumnConstraints percentWidth="33.34"/>
+                        </columnConstraints>
+                        <VBox GridPane.rowIndex="0" GridPane.columnIndex="0" styleClass="metric">
+                            <Label text="Current MAR" styleClass="metric-label" wrapText="true"/>
+                            <Label fx:id="currentMar" styleClass="metric-value"/>
+                        </VBox>
+                        <VBox GridPane.rowIndex="0" GridPane.columnIndex="1" styleClass="metric">
+                            <Label text="Mouth open" styleClass="metric-label" wrapText="true"/>
+                            <Label fx:id="mouthDuration" styleClass="metric-value"/>
+                        </VBox>
+                        <VBox GridPane.rowIndex="0" GridPane.columnIndex="2" styleClass="metric">
+                            <Label text="Potential yawns" styleClass="metric-label" wrapText="true"/>
+                            <Label fx:id="potentialYawns" styleClass="metric-value"/>
+                        </VBox>
+                        <VBox GridPane.rowIndex="1" GridPane.columnIndex="0" styleClass="metric">
+                            <Label text="Rolling eye closure" styleClass="metric-label" wrapText="true"/>
+                            <Label fx:id="rollingClosure" styleClass="metric-value"/>
+                        </VBox>
+                        <VBox GridPane.rowIndex="1" GridPane.columnIndex="1" styleClass="metric">
+                            <Label text="Blinks / min" styleClass="metric-label" wrapText="true"/>
+                            <Label fx:id="blinkRate" styleClass="metric-value"/>
+                        </VBox>
+                        <VBox GridPane.rowIndex="1" GridPane.columnIndex="2" styleClass="metric">
+                            <Label text="Avg. blink" styleClass="metric-label" wrapText="true"/>
+                            <Label fx:id="averageBlink" styleClass="metric-value"/>
+                        </VBox>
+                    </GridPane>
+                    <Label fx:id="fatigueCoverage" styleClass="muted" wrapText="true"/>
+                </VBox>
+
                 <VBox fx:id="graphPanel" styleClass="panel,chart-panel" spacing="8" VBox.vgrow="ALWAYS">
                     <HBox alignment="CENTER_LEFT">
-                        <Label text="Eye aspect ratio" styleClass="section-title"/>
+                        <ChoiceBox fx:id="chartSeries" accessibleText="Analytics chart series"/>
                         <Region HBox.hgrow="ALWAYS"/>
                         <HBox alignment="CENTER_LEFT" spacing="6">
                             <Region styleClass="legend-line,trace-line"/>
-                            <Label text="Average EAR" styleClass="muted"/>
+                            <Label fx:id="chartLabel" text="Average EAR" styleClass="muted"/>
                         </HBox>
-                        <HBox alignment="CENTER_LEFT" spacing="6" styleClass="threshold-legend">
+                        <HBox fx:id="thresholdLegend" alignment="CENTER_LEFT" spacing="6" styleClass="threshold-legend">
                             <Region styleClass="legend-line,threshold-line"/>
                             <Label fx:id="closureThreshold" styleClass="muted"/>
                         </HBox>

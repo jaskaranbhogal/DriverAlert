@@ -20,6 +20,8 @@ public final class EarChart extends Region {
     private List<EarHistory.Point> points = List.of();
     private long now;
     private double threshold = 0.20;
+    private double minimumScale = 0.4;
+    private boolean percent;
 
     public EarChart() {
         setMinSize(230, 126);
@@ -29,7 +31,13 @@ public final class EarChart extends Region {
     }
 
     public void update(EarHistory history, long now, double threshold) {
+        update(history, now, threshold, 0.4, false);
+    }
+
+    public void update(EarHistory history, long now, double threshold, double minimumScale, boolean percent) {
         this.now = now;
+        this.minimumScale = minimumScale;
+        this.percent = percent;
         this.threshold = threshold;
         points = history.points();
         draw();
@@ -53,7 +61,7 @@ public final class EarChart extends Region {
         double top = 12;
         double bottom = height - 39;
         double peak = points.stream().mapToDouble(EarHistory.Point::ear).max().orElse(0);
-        double scale = Math.max(0.4, Math.max(peak, threshold));
+        double scale = Math.max(minimumScale, Math.max(peak, Double.isFinite(threshold) ? threshold : 0));
         var graphics = canvas.getGraphicsContext2D();
         graphics.clearRect(0, 0, width, height);
         graphics.setFont(Font.font("System", 11));
@@ -66,7 +74,7 @@ public final class EarChart extends Region {
             double fraction = step / 4.0;
             double y = bottom - fraction * (bottom - top);
             graphics.strokeLine(left, y, right, y);
-            graphics.fillText(String.format(Locale.ROOT, "%.2f", fraction * scale), left - 7, y);
+            graphics.fillText(String.format(Locale.ROOT, percent ? "%.0f%%" : "%.2f", fraction * scale), left - 7, y);
         }
         graphics.setTextAlign(TextAlignment.CENTER);
         for (int age = EarHistory.WINDOW_SECONDS; age >= 0; age -= 15) {
@@ -76,11 +84,13 @@ public final class EarChart extends Region {
         }
         graphics.fillText("Time relative to now", (left + right) / 2, height - 7);
 
-        double thresholdY = bottom - (bottom - top) * (threshold / scale);
-        graphics.setStroke(THRESHOLD);
-        graphics.setLineDashes(5, 4);
-        graphics.strokeLine(left, thresholdY, right, thresholdY);
-        graphics.setLineDashes();
+        if (Double.isFinite(threshold)) {
+            double thresholdY = bottom - (bottom - top) * (threshold / scale);
+            graphics.setStroke(THRESHOLD);
+            graphics.setLineDashes(5, 4);
+            graphics.strokeLine(left, thresholdY, right, thresholdY);
+            graphics.setLineDashes();
+        }
 
         graphics.setStroke(TRACE);
         graphics.setFill(TRACE);

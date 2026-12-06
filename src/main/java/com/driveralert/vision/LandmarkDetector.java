@@ -3,6 +3,7 @@ package com.driveralert.vision;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import org.bytedeco.opencv.opencv_core.Mat;
 import org.bytedeco.opencv.opencv_core.Point2fVectorVector;
@@ -54,7 +55,13 @@ public final class LandmarkDetector implements AutoCloseable {
                         landmarks.add(new Landmark(point.x(), point.y()));
                     }
                 }
-                return usable(landmarks, frame.cols(), frame.rows()) ? List.copyOf(landmarks) : List.of();
+                int width = frame.cols();
+                int height = frame.rows();
+                if (usable(landmarks, width, height)) {
+                    return List.copyOf(landmarks);
+                }
+                landmarks.replaceAll(point -> inFrame(point, width, height) ? point : null);
+                return Collections.unmodifiableList(landmarks);
             }
         }
     }
@@ -64,12 +71,16 @@ public final class LandmarkDetector implements AutoCloseable {
             return false;
         }
         for (Landmark point : points) {
-            if (point == null || !Float.isFinite(point.x()) || !Float.isFinite(point.y())
-                    || point.x() < 0 || point.x() >= width || point.y() < 0 || point.y() >= height) {
+            if (!inFrame(point, width, height)) {
                 return false;
             }
         }
         return hasEyeWidth(points, FIRST_EYE_START) && hasEyeWidth(points, SECOND_EYE_START);
+    }
+
+    private static boolean inFrame(Landmark point, int width, int height) {
+        return point != null && Float.isFinite(point.x()) && Float.isFinite(point.y())
+                && point.x() >= 0 && point.x() < width && point.y() >= 0 && point.y() < height;
     }
 
     private static boolean hasEyeWidth(List<Landmark> points, int eyeStart) {

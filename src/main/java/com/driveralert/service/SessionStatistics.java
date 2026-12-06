@@ -4,7 +4,9 @@ import com.driveralert.capture.InputSource;
 import com.driveralert.model.DetectionProfile;
 import com.driveralert.model.DriverStatus;
 import com.driveralert.model.EyeMetrics;
+import com.driveralert.model.FatigueMetrics;
 import com.driveralert.model.MonitoringResult;
+import com.driveralert.model.SessionFatigueStatistics;
 import com.driveralert.model.SessionSummary;
 import java.util.OptionalLong;
 import java.util.concurrent.TimeUnit;
@@ -30,6 +32,10 @@ final class SessionStatistics {
     private boolean estimatedMediaTiming;
     private boolean previousReliable;
     private boolean timedInterval;
+    private FatigueMetrics fatigue;
+    private long validEyeNanos;
+    private long closedEyeNanos;
+    private long validMouthNanos;
 
     SessionStatistics(InputSource.Type source, long started, DetectionProfile profile) {
         this.source = source;
@@ -73,6 +79,23 @@ final class SessionStatistics {
         }
     }
 
+    void observeFatigue(FatigueAnalysis.Reading reading) {
+        fatigue = reading.metrics();
+        validEyeNanos += reading.validEyeNanos();
+        closedEyeNanos += reading.closedEyeNanos();
+        validMouthNanos += reading.validMouthNanos();
+    }
+
+    private SessionFatigueStatistics finishFatigue(long span, boolean coverageAvailable) {
+        if (fatigue == null) {
+            return SessionFatigueStatistics.empty();
+        }
+        return new SessionFatigueStatistics(fatigue.mouth().potentialYawns(), fatigue.mouth().longestOpeningMillis(),
+                fatigue.eyeEvents(), validEyeNanos > 0 ? closedEyeNanos * 100.0 / validEyeNanos : Double.NaN,
+                coverageAvailable ? Math.min(span, validEyeNanos) / (double) span : Double.NaN,
+                coverageAvailable ? Math.min(span, validMouthNanos) / (double) span : Double.NaN);
+    }
+
     SessionSummary finish(long ended) {
         long wall = Math.max(0, ended - started);
         boolean video = source == InputSource.Type.VIDEO;
@@ -85,7 +108,8 @@ final class SessionStatistics {
                 blinks, cautions, warnings, anyDetection ? OptionalLong.of(longest) : OptionalLong.empty(), fps,
                 coverageAvailable ? measured(valid) : OptionalLong.empty(),
                 coverageAvailable ? measured(span - valid) : OptionalLong.empty(),
-                coverageAvailable ? valid / (double) span : Double.NaN, profile, thresholdsChanged, estimatedMediaTiming);
+                coverageAvailable ? valid / (double) span : Double.NaN, profile, thresholdsChanged, estimatedMediaTiming,
+                finishFatigue(span, coverageAvailable));
     }
 
     private static OptionalLong measured(long nanos) {

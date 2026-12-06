@@ -39,8 +39,7 @@ public final class DashboardReadings {
 
     public static MonitoringResult effectiveDetection(Snapshot snapshot, long now) {
         var detection = snapshot.detectionAt(now);
-        return snapshot.state() == State.RUNNING && snapshot.isStale(now)
-                && detection.status() != DriverStatus.TRACKING_LOST ? detection.trackingLost() : detection;
+        return snapshot.state() == State.RUNNING && snapshot.isStale(now) ? detection.trackingLost() : detection;
     }
 
     public static Status status(State camera, DriverStatus detection, boolean cameraStale) {
@@ -65,6 +64,10 @@ public final class DashboardReadings {
 
     public static String ear(boolean valid, double value) {
         return valid ? String.format(Locale.ROOT, "%.3f", value) : UNAVAILABLE;
+    }
+
+    public static String metric(boolean live, double value, String format) {
+        return live && Double.isFinite(value) ? String.format(Locale.ROOT, format, value) : UNAVAILABLE;
     }
 
     public static String fps(boolean live, double value) {

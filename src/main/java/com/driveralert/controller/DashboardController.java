@@ -5,6 +5,8 @@ import com.driveralert.detection.CalibrationService;
 import com.driveralert.model.DetectionProfile;
 import com.driveralert.model.DetectionProfile.Mode;
 import com.driveralert.model.DriverStatus;
+import com.driveralert.model.FatigueSettings;
+import com.driveralert.model.MouthMetrics;
 import com.driveralert.model.SessionSummary;
 import com.driveralert.ui.SessionSummaryDialog;
 import com.driveralert.model.MonitoringResult;
@@ -43,6 +45,9 @@ import javafx.scene.layout.Pane;
 import static com.driveralert.ui.DashboardReadings.UNAVAILABLE;
 
 public final class DashboardController implements AutoCloseable {
+    private static final String EAR = "Eye aspect ratio";
+    private static final String MAR = "Mouth aspect ratio";
+    private static final String CLOSURE = "Rolling eye closure";
     private static final long CHART_INTERVAL = TimeUnit.MILLISECONDS.toNanos(100);
 
     @FXML private Pane dashboard;
@@ -78,6 +83,24 @@ public final class DashboardController implements AutoCloseable {
     @FXML private Pane graphPanel;
     @FXML private EarChart earChart;
     @FXML private Label closureThreshold;
+    @FXML private Pane thresholdLegend;
+    @FXML private Label chartLabel;
+    @FXML private ChoiceBox<String> chartSeries;
+    @FXML private CheckBox mouthOverlay;
+    @FXML private Label mouthStatus;
+    @FXML private Label fatigueCoverage;
+    @FXML private Label currentMar;
+    @FXML private Label mouthDuration;
+    @FXML private Label potentialYawns;
+    @FXML private Label rollingClosure;
+    @FXML private Label blinkRate;
+    @FXML private Label averageBlink;
+    @FXML private TextField mouthOpenThreshold;
+    @FXML private TextField mouthCloseThreshold;
+    @FXML private TextField yawnDuration;
+    @FXML private TextField rollingWindow;
+    @FXML private TextField minimumValid;
+    @FXML private TextField minimumCoverage;
 
     @FXML private Button webcamButton;
     @FXML private Button videoButton;
@@ -102,6 +125,7 @@ public final class DashboardController implements AutoCloseable {
     @FXML private Slider sensitivity;
 
     private DetectionProfile displayedProfile;
+    private FatigueSettings displayedFatigueSettings;
     private DetectionProfile savedCalibration;
     private SessionSummary displayedSummary;
 
@@ -109,6 +133,8 @@ public final class DashboardController implements AutoCloseable {
     private final AlertService alerts = new AlertService();
     private final DashboardReadings readings = new DashboardReadings();
     private final EarHistory history = new EarHistory();
+    private final EarHistory mouthHistory = new EarHistory();
+    private final EarHistory closureHistory = new EarHistory();
     private final AnimationTimer timer = new AnimationTimer() {
         @Override
         public void handle(long now) {
@@ -148,6 +174,12 @@ public final class DashboardController implements AutoCloseable {
         showGraph.selectedProperty().addListener((observable, previous, selected) -> chartUpdatedAt = null);
         landmarkOverlay.selectedProperty().addListener((observable, previous, selected) ->
                 monitoring.setLandmarkOverlay(selected));
+        mouthOverlay.selectedProperty().addListener((observable, previous, selected) ->
+                monitoring.setMouthOverlay(selected));
+        chartSeries.getItems().setAll(EAR, MAR, CLOSURE);
+        chartSeries.setValue(EAR);
+        chartSeries.valueProperty().addListener((observable, previous, selected) -> chartUpdatedAt = null);
+        thresholdLegend.managedProperty().bind(thresholdLegend.visibleProperty());
         audibleWarnings.selectedProperty().addListener((observable, previous, selected) -> {
             updateAudioControls();
             updateAlert();
@@ -182,8 +214,7 @@ public final class DashboardController implements AutoCloseable {
         long requestedAt = System.nanoTime();
         if (monitoring.start()) {
             readings.begin(requestedAt);
-            history.clear();
-            chartUpdatedAt = null;
+            clearCharts();
         }
         refresh();
     }
@@ -233,14 +264,19 @@ public final class DashboardController implements AutoCloseable {
             var profile = mode == Mode.CALIBRATED && savedCalibration != null
                     ? savedCalibration : monitoring.latest().profile();
             boolean manual = mode == Mode.MANUAL;
+            var fatigue = new FatigueSettings(number(mouthOpenThreshold), number(mouthCloseThreshold),
+                    Long.parseLong(yawnDuration.getText().trim()), secondsInMillis(rollingWindow),
+                    secondsInMillis(minimumValid), number(minimumCoverage) / 100);
             monitoring.configure(profile.edited(mode, manual ? Double.parseDouble(manualClose.getText().trim()) : 0,
                     manual ? Double.parseDouble(manualReopen.getText().trim()) : 0,
                     (int) Math.round(sensitivity.getValue()), Long.parseLong(cautionDuration.getText().trim()),
-                    Long.parseLong(warningDuration.getText().trim())));
+                    Long.parseLong(warningDuration.getText().trim())), fatigue);
             settingsMessage.setText("Detection settings applied.");
             refresh();
         } catch (NumberFormatException e) {
-            settingsMessage.setText("Enter numerical EAR values and whole millisecond durations.");
+            settingsMessage.setText("Enter numerical thresholds and coverage, and whole-number durations in the listed units.");
+        } catch (ArithmeticException e) {
+            settingsMessage.setText("Rolling durations are too large.");
         } catch (IllegalArgumentException e) {
             settingsMessage.setText(e.getMessage());
         }
@@ -251,8 +287,9 @@ public final class DashboardController implements AutoCloseable {
     private void resetDetectionSettings() {
         var defaults = DetectionProfile.defaults();
         savedCalibration = null;
-        monitoring.configure(defaults);
+        monitoring.configure(defaults, FatigueSettings.defaults());
         loadDetectionSettings(defaults);
+        loadFatigueSettings(FatigueSettings.defaults());
         settingsMessage.setText("Detection defaults restored.");
         settingsMessage.setVisible(true);
         refresh();
@@ -275,6 +312,24 @@ public final class DashboardController implements AutoCloseable {
         sensitivity.setValue(profile.sensitivityPercent());
     }
 
+    private void loadFatigueSettings(FatigueSettings settings) {
+        mouthOpenThreshold.setText(Double.toString(settings.mouthOpenThreshold()));
+        mouthCloseThreshold.setText(Double.toString(settings.mouthCloseThreshold()));
+        yawnDuration.setText(Long.toString(settings.minimumYawnMillis()));
+        rollingWindow.setText(Long.toString(settings.windowMillis() / 1000));
+        minimumValid.setText(Long.toString(settings.minimumValidMillis() / 1000));
+        minimumCoverage.setText(java.math.BigDecimal.valueOf(settings.minimumCoverage())
+                .movePointRight(2).stripTrailingZeros().toPlainString());
+    }
+
+    private static double number(TextField field) {
+        return Double.parseDouble(field.getText().trim());
+    }
+
+    private static long secondsInMillis(TextField field) {
+        return Math.multiplyExact(Long.parseLong(field.getText().trim()), 1000);
+    }
+
     private static String modeLabel(Mode mode) {
         return switch (mode) {
             case DEFAULT -> "Default";
@@ -293,16 +348,11 @@ public final class DashboardController implements AutoCloseable {
         boolean running = snapshot.state() == State.RUNNING;
         if (snapshot != rendered || stale != renderedStale || detectionStale != renderedDetectionStale) {
             MonitoringResult detection = DashboardReadings.effectiveDetection(snapshot, now);
-            if (rendered != null && Double.compare(snapshot.detection().settings().closureThreshold(),
-                    rendered.detection().settings().closureThreshold()) != 0) {
-                history.clear();
-                chartUpdatedAt = null;
-            }
+            clearChangedEyeCharts(snapshot);
             if (running) {
-                history.observe(detection.eyeMetrics(), detection.settings().maximumObservationGapMillis());
+                observeCharts(detection);
             } else if (rendered == null || snapshot.state() != rendered.state()) {
-                history.clear();
-                chartUpdatedAt = null;
+                clearCharts();
             }
             renderSnapshot(snapshot, detection, stale, detectionStale);
             rendered = snapshot;
@@ -319,10 +369,7 @@ public final class DashboardController implements AutoCloseable {
         if (chartUpdatedAt == null || running && now - chartUpdatedAt >= CHART_INTERVAL) {
             long chartTime = running && snapshot.source().isVideo()
                     ? snapshot.detection().eyeMetrics().timestampNanos() : now;
-            history.expire(chartTime);
-            if (showGraph.isSelected()) {
-                earChart.update(history, chartTime, snapshot.detection().settings().closureThreshold());
-            }
+            updateChart(snapshot.detection(), chartTime);
             chartUpdatedAt = now;
         }
         var summary = monitoring.completedSummary();
@@ -336,6 +383,104 @@ public final class DashboardController implements AutoCloseable {
             audioStatus = alerts.audioStatus();
             updateAudioControls();
         }
+    }
+
+    private void clearChangedEyeCharts(Snapshot snapshot) {
+        if (rendered == null) {
+            return;
+        }
+        var before = rendered.detection().settings();
+        var after = snapshot.detection().settings();
+        if (before.closureThreshold() != after.closureThreshold()
+                || before.reopeningThreshold() != after.reopeningThreshold()) {
+            history.clear();
+            closureHistory.clear();
+            chartUpdatedAt = null;
+        }
+    }
+
+    private void clearCharts() {
+        history.clear();
+        mouthHistory.clear();
+        closureHistory.clear();
+        chartUpdatedAt = null;
+    }
+
+    private void observeCharts(MonitoringResult detection) {
+        var fatigue = detection.fatigue();
+        var eyes = detection.eyeMetrics();
+        long timestamp = eyes.timestampNanos();
+        long gap = detection.settings().maximumObservationGapMillis();
+        if (rendered != null) {
+            var previous = rendered.detection().fatigue();
+            if (previous.mouthSegment() != fatigue.mouthSegment()) {
+                mouthHistory.breakTrace();
+            }
+            if (previous.eyeSegment() != fatigue.eyeSegment()) {
+                closureHistory.breakTrace();
+            }
+            if (previous.settings().mouthOpenThreshold() != fatigue.settings().mouthOpenThreshold()) {
+                mouthHistory.clear();
+            }
+        }
+        history.observe(eyes, gap);
+        mouthHistory.observe(timestamp, fatigue.mouth().mar(), gap);
+        boolean classifying = eyes.trackingValid() && detection.status() != DriverStatus.CALIBRATING;
+        closureHistory.observe(timestamp, classifying ? fatigue.rollingClosurePercent() : Double.NaN, gap);
+    }
+
+    private void updateChart(MonitoringResult detection, long chartTime) {
+        history.expire(chartTime);
+        mouthHistory.expire(chartTime);
+        closureHistory.expire(chartTime);
+        if (!showGraph.isSelected()) {
+            return;
+        }
+        String series = chartSeries.getValue();
+        earChart.setAccessibleText(series + " over the last 45 seconds");
+        chartLabel.setText(switch (series) {
+            case MAR -> "MAR";
+            case CLOSURE -> "Closure %";
+            default -> "Average EAR";
+        });
+        thresholdLegend.setVisible(!CLOSURE.equals(series));
+        switch (series) {
+            case MAR -> {
+                double threshold = detection.fatigue().settings().mouthOpenThreshold();
+                closureThreshold.setText(String.format(Locale.ROOT, "Open %.3f", threshold));
+                earChart.update(mouthHistory, chartTime, threshold, 0.6, false);
+            }
+            case CLOSURE -> earChart.update(closureHistory, chartTime, Double.NaN, 100, true);
+            default -> {
+                double threshold = detection.settings().closureThreshold();
+                closureThreshold.setText(String.format(Locale.ROOT, "Closure %.3f", threshold));
+                earChart.update(history, chartTime, threshold);
+            }
+        }
+    }
+
+    private void renderFatigue(MonitoringResult detection, boolean running, boolean live) {
+        var fatigue = detection.fatigue();
+        var mouth = fatigue.mouth();
+        boolean mouthValid = live && mouth.status() != MouthMetrics.Status.UNAVAILABLE;
+        mouthStatus.setText(mouthValid ? switch (mouth.status()) {
+            case NORMAL -> "Mouth tracked";
+            case MOUTH_OPEN -> "Mouth open";
+            case POSSIBLE_YAWN -> "Possible yawn";
+            case UNAVAILABLE -> "Mouth unavailable";
+        } : "Mouth unavailable");
+        currentMar.setText(DashboardReadings.ear(mouthValid, mouth.mar()));
+        mouthDuration.setText(mouthValid ? mouth.openingMillis() + " ms" : UNAVAILABLE);
+        potentialYawns.setText(running ? Integer.toString(mouth.potentialYawns()) : UNAVAILABLE);
+        averageBlink.setText(running && fatigue.eyeEvents().averageBlinkMillis().isPresent()
+                ? fatigue.eyeEvents().averageBlinkMillis().getAsLong() + " ms" : UNAVAILABLE);
+        rollingClosure.setText(DashboardReadings.metric(live, fatigue.rollingClosurePercent(), "%.1f%%"));
+        blinkRate.setText(DashboardReadings.metric(live, fatigue.blinksPerMinute(), "%.1f"));
+        fatigueCoverage.setText(String.format(Locale.ROOT, "Eye coverage %s · Mouth coverage %s · Yawns/min %s%s",
+                DashboardReadings.metric(live, fatigue.eyeCoverage() * 100, "%.0f%%"),
+                DashboardReadings.metric(live, fatigue.mouthCoverage() * 100, "%.0f%%"),
+                DashboardReadings.metric(live, fatigue.yawnsPerMinute(), "%.1f"),
+                live && !Double.isFinite(fatigue.rollingClosurePercent()) ? " · Collecting eye data" : ""));
     }
 
     private void renderSnapshot(Snapshot snapshot, MonitoringResult detection, boolean stale, boolean detectionStale) {
@@ -384,7 +529,7 @@ public final class DashboardController implements AutoCloseable {
         closureTime.setText(measured ? detection.eyeClosureMillis() + " ms" : UNAVAILABLE);
         blinkCount.setText(running ? Integer.toString(detection.blinkCount()) : UNAVAILABLE);
         warningCount.setText(running ? Integer.toString(detection.warningCount()) : UNAVAILABLE);
-        closureThreshold.setText(String.format(Locale.ROOT, "Closure %.3f", detection.settings().closureThreshold()));
+        renderFatigue(detection, running, live);
 
         String error = stale ? switch (state) {
             case STARTING -> video ? "Video startup stalled. Stop and check the file." : "Camera startup stalled. Check for a camera permission prompt or stop monitoring.";
@@ -432,6 +577,11 @@ public final class DashboardController implements AutoCloseable {
                 savedCalibration = profile;
             }
             loadDetectionSettings(profile);
+        }
+        var fatigueSettings = snapshot.detection().fatigue().settings();
+        if (!fatigueSettings.equals(displayedFatigueSettings)) {
+            displayedFatigueSettings = fatigueSettings;
+            loadFatigueSettings(fatigueSettings);
         }
         var settings = snapshot.detection().settings();
         String baseline = profile.mode() == Mode.CALIBRATED
