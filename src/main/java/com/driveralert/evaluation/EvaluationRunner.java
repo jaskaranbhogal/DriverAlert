@@ -49,6 +49,8 @@ public final class EvaluationRunner {
                 evaluate(Path.of(args[1]), Path.of(args[2]));
             }
             case "suite" -> suite(args);
+            case "vision-benchmark" -> VisionBenchmark.command(args);
+            case "distraction-annotations" -> DistractionEvaluation.command(args);
             case "benchmark", "benchmark-fixture" -> PerformanceBenchmark.command(args);
             default -> throw new IllegalArgumentException("Unknown evaluation command.");
         }

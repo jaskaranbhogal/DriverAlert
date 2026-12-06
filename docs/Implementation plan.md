@@ -54,7 +54,7 @@ Configure compatible Maven compiler and Surefire plugins and the JavaFX Maven pl
 
 ## 3. Pretrained models
 
-Both models are publicly downloadable and do not require paid inference or model training.
+The baseline Haar and LBF models are publicly downloadable. Stages 11 and 12 add a local YuNet/Face Mesh provider and YOLOX-Nano, with pinned installation and checksum verification. [Modern vision](stage-11.md) · [Distraction analysis](stage-12.md)
 
 | Model | File | Purpose |
 | --- | --- | --- |
@@ -326,6 +326,10 @@ Reuse the existing six selected facial landmarks for a generic 3D pose solve. De
 ### Stage 7 combined assessment
 
 The worker consumes existing eye, mouth and pose measurements, counts only recent events, and publishes bounded contributions and coverage. A complete score requires every enabled channel. Partial coverage produces an explicit score range. Direct EAR warnings retain priority and combined audio starts disabled. [Stage 7 formulas and controls](stage-7.md)
+
+### Stages 11 and 12 advanced vision
+
+Select the face pipeline at session start. Schedule object work at a configurable source-time cadence on the same worker. Route gaze, head orientation and phone observations into the independent distraction engine. Save only analytical measurements, states and events under schema 2. [Implementation and evaluation](stage-12.md)
 
 ## 8. Concurrency and resource management
 

@@ -19,6 +19,8 @@ Tracking requires one frontal face. Eye classification requires two valid eye me
 
 ![Synthetic warning display from the earlier dashboard verification](docs/screenshots/dashboard-warning-fixture.png)
 
+Auto vision uses YuNet and Face Mesh V2 when installed, with Haar/LBF available as a fallback. Expand **Distraction indicators** for gaze, phone observations and the experimental score. Use **Settings → Vision and distraction…** while stopped. [Stage 11 vision](docs/stage-11.md) · [Stage 12 distraction](docs/stage-12.md)
+
 ## Requirements
 
 - JDK 25. Set `JAVA_HOME` to the JDK 25 installation and check that `java -version` reports version 25.
@@ -26,7 +28,7 @@ Tracking requires one frontal face. Eye classification requires two valid eye me
 - Bash, curl, and either `sha256sum` or `shasum` for model setup.
 - Internet access for the first Maven and model downloads. After setup, processing runs locally and can run offline.
 
-The Maven Wrapper installs Maven 3.9.11 on first use. The project uses JavaFX 25 with FXML and CSS, JavaCV 1.5.12 with OpenCV 4.11.0, Java Sound for alerts, Jackson for local JSON, and JUnit Jupiter 5.13.4. Bytedeco supplies both Apple Silicon and Intel macOS native libraries. Use an arm64 JDK on Apple Silicon and an x86_64 JDK on Intel Macs. JavaCV's platform artifact downloads native libraries for several operating systems, so the first build may take a few minutes. The shell commands below target macOS and Linux. On Windows, use `mvnw.cmd` and follow the [model setup instructions](models/README.md).
+The Maven Wrapper installs Maven 3.9.11 on first use. The project uses JavaFX 25 with FXML and CSS, JavaCV 1.5.12 with OpenCV 4.11.0, ONNX Runtime Java 1.23.2 for local inference, Java Sound for alerts, Jackson for local JSON, and JUnit Jupiter 5.13.4. Bytedeco supplies both Apple Silicon and Intel macOS native libraries. Use an arm64 JDK on Apple Silicon and an x86_64 JDK on Intel Macs. JavaCV's platform artifact downloads native libraries for several operating systems, so the first build may take a few minutes. The shell commands below target macOS and Linux. On Windows, use `mvnw.cmd` and follow the [model setup instructions](models/README.md).
 
 ## Clone and run
 
@@ -79,7 +81,7 @@ Run the webcam and audio acceptance checklist on a Mac while seated and stationa
 
 | Symptom | Action |
 | --- | --- |
-| Missing model or SHA-256 verification failed | Run `./scripts/download-models.sh` from the project root. It verifies both downloads and replaces invalid files. |
+| Missing model or SHA-256 verification failed | Run `./scripts/download-models.sh` from the project root. It verifies pinned downloads and replaces invalid files. |
 | Webcam cannot open | Grant Camera permission to the terminal or IDE, close other apps using the camera, or reconnect an external camera. Then click **Start** again. |
 | Camera stream stalls | Click **Stop**, wait for **Disconnected**, and restart. If the OS camera backend stays blocked, close and relaunch the app. |
 | OpenCV native libraries fail to load on macOS | Compare `uname -m` with the architecture reported by `./mvnw -v`. Install a matching JDK 25 and point `JAVA_HOME` to it. |
@@ -87,6 +89,10 @@ Run the webcam and audio acceptance checklist on a Mac while seated and stationa
 
 ## Documentation
 
+- [Stage 12 distraction and historical analytics](docs/stage-12.md)
+- [Stage 11 vision providers](docs/stage-11.md)
+- [Provider benchmark](docs/vision-provider-comparison.md)
+- [Distraction evaluation](docs/distraction-evaluation.md)
 - [Stage 10 desktop release preparation and recorded demonstration](docs/stage-10.md)
 - [Stage 9 production evaluation and measured benchmarks](docs/stage-9.md)
 - [Stage 8 local session analytics and report exports](docs/stage-8.md)
