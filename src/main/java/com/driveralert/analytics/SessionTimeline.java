@@ -85,10 +85,8 @@ public final class SessionTimeline {
                 || reading.status() == DriverStatus.DROWSINESS_WARNING;
         if (extendedIndex >= 0 && (!closed || settingsChanged || reading.eyeClosureMillis() < previous.eyeClosureMillis())) {
             boolean reopened = !settingsChanged && reading.status() == DriverStatus.MONITORING;
-            long duration = previous.eyeClosureMillis();
-            if (reopened) {
-                duration += Math.max(0, millis(nanos - previous.eyeMetrics().timestampNanos()));
-            }
+            long duration = reopened ? fatigue.eyeEvents().lastCompletedClosureMillis().orElse(previous.eyeClosureMillis())
+                    : previous.eyeClosureMillis();
             closeExtended(reopened ? State.COMPLETED : State.INTERRUPTED, duration);
         }
         if (reading.blinkCount() > (previous == null ? 0 : previous.blinkCount())) {
@@ -97,8 +95,10 @@ public final class SessionTimeline {
         }
         if (fatigue.eyeEvents().extendedClosures() > (oldFatigue == null ? 0 : oldFatigue.eyeEvents().extendedClosures())) {
             int index = events.size();
-            add(Type.EXTENDED_CLOSURE, time, reading.eyeClosureMillis(), State.CONFIRMED, ear(reading), "", null);
-            extendedIndex = index < events.size() ? index : -1;
+            long duration = closed ? reading.eyeClosureMillis()
+                    : fatigue.eyeEvents().lastCompletedClosureMillis().orElse(0);
+            add(Type.EXTENDED_CLOSURE, time, duration, closed ? State.CONFIRMED : State.COMPLETED, ear(reading), "", null);
+            extendedIndex = closed && index < events.size() ? index : -1;
             hadEvents = true;
         }
         if (reading.status() == DriverStatus.CAUTION && (previous == null || previous.status() != DriverStatus.CAUTION)) {

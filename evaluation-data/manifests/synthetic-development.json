@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "name": "Scripted indicator transitions",
+  "kind": "SYNTHETIC_OBSERVATIONS",
+  "partition": "DEVELOPMENT",
+  "condition": "Post-vision development fixture with 10 Hz observations and a one-second tracking interruption",
+  "recording": null,
+  "baselineEar": 0.34,
+  "tolerancesMillis": {
+    "BLINK": 150,
+    "EAR_WARNING": 150,
+    "EXTENDED_CLOSURE": 150,
+    "YAWN": 150,
+    "HEAD_NOD": 300,
+    "SUSTAINED_ORIENTATION": 300,
+    "TRACKING_LOST": 150,
+    "TRACKING_RECOVERED": 150
+  },
+  "expected": [
+    {"id": "blink-1", "type": "BLINK", "timeMillis": 1200, "onsetMillis": 1000},
+    {"id": "closure-1", "type": "EXTENDED_CLOSURE", "timeMillis": 11600, "onsetMillis": 11000},
+    {"id": "warning-1", "type": "EAR_WARNING", "timeMillis": 13000, "onsetMillis": 11000},
+    {"id": "blink-2", "type": "BLINK", "timeMillis": 15300, "onsetMillis": 15000},
+    {"id": "nod-1", "type": "HEAD_NOD", "timeMillis": 15900, "onsetMillis": 15300},
+    {"id": "yawn-1", "type": "YAWN", "timeMillis": 17500, "onsetMillis": 16000},
+    {"id": "closure-2", "type": "EXTENDED_CLOSURE", "timeMillis": 17600, "onsetMillis": 17000},
+    {"id": "warning-2", "type": "EAR_WARNING", "timeMillis": 19000, "onsetMillis": 17000},
+    {"id": "yawn-2", "type": "YAWN", "timeMillis": 21500, "onsetMillis": 20000},
+    {"id": "turn-1", "type": "SUSTAINED_ORIENTATION", "timeMillis": 23000, "onsetMillis": 21000},
+    {"id": "loss-1", "type": "TRACKING_LOST", "timeMillis": 24000, "onsetMillis": 24000},
+    {"id": "recovery-1", "type": "TRACKING_RECOVERED", "timeMillis": 25000, "onsetMillis": 25000}
+  ]
+}

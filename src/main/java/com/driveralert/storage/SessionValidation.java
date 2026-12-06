@@ -18,7 +18,8 @@ final class SessionValidation {
         var eyes = fatigue.eyeEvents();
         require(fatigue.potentialYawns() >= 0 && eyes.extendedClosures() >= 0);
         duration(fatigue.longestMouthOpeningMillis(), eyes.averageBlinkMillis(), eyes.longestBlinkMillis(),
-                eyes.averageCompletedClosureMillis(), eyes.longestObservedClosureMillis(), eyes.lastCompletedBlinkMillis());
+                eyes.averageCompletedClosureMillis(), eyes.longestObservedClosureMillis(), eyes.lastCompletedBlinkMillis(),
+                eyes.lastCompletedClosureMillis());
         metric(fatigue.sessionEyeClosurePercent(), 100);
         metric(fatigue.eyeCoverage(), 1);
         metric(fatigue.mouthCoverage(), 1);

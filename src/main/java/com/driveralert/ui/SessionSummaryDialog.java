@@ -70,6 +70,7 @@ public final class SessionSummaryDialog {
         add(advanced, "Last completed blink", duration(events.lastCompletedBlinkMillis()));
         add(advanced, "Extended closures", Integer.toString(events.extendedClosures()));
         add(advanced, "Avg. completed closure", duration(events.averageCompletedClosureMillis()));
+        add(advanced, "Last completed closure", duration(events.lastCompletedClosureMillis()));
         add(advanced, "Longest observed closure", duration(events.longestObservedClosureMillis()));
         add(advanced, "Session-wide eye closure",
                 DashboardReadings.metric(true, fatigue.sessionEyeClosurePercent(), "%.1f%%"));
