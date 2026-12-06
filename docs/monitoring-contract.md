@@ -67,4 +67,10 @@ For a future alert consumer, enter the audible warning on transition to effectiv
 
 `Snapshot.source()` identifies webcam versus video, `profile()` conveys the threshold mode and base values, and `calibration()` carries progress and the most recent attempt outcome in the current session. Treat `timestampNanos()` as a wall-clock value. For media charts use the observation timestamp in `EyeMetrics`. Do not compare media timestamps directly to `System.nanoTime()`.
 
+## Stage 5 fatigue metrics
+
+`MonitoringResult.fatigue()` publishes immutable `FatigueMetrics`, including active fatigue settings, independent `MouthMetrics`, eye event durations and counts, rolling eye-closure percentage, blink and yawn rates per valid minute, and eye and mouth coverage fractions. Unavailable ratios and rates are NaN. Unavailable event durations use `OptionalLong.empty()`. The `eyeSegment()` and `mouthSegment()` values change across breaks in fatigue chart continuity. JavaFX should read effective results from `detectionAt(now)`. Staleness clears current mouth measurements and rolling readouts and retains historical event totals and durations.
+
+`configure(profile, fatigueSettings)` submits both settings records atomically for the next worker observation. `setMouthOverlay(boolean)` toggles inner-mouth points independently of the other landmark overlay. `SessionSummary.fatigue()` adds session-wide indicators and independent coverage. [Duration and coverage semantics](stage-5.md)
+
 `completedSummary()` is nullable before the first completed session, and replaces the previous summary only after Stop or normal EOF. Durations with unavailable measurements use `OptionalLong.empty()`, and unavailable coverage and FPS use NaN. See [summary semantics](stage-4.md#summary-semantics).

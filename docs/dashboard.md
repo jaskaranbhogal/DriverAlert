@@ -1,6 +1,6 @@
-# Stage 3 dashboard
+# DriverAlert dashboard
 
-DriverAlert presents the webcam and tracking information beside eight session metrics and a 45-second EAR graph. The driver status panel uses text and color. Green indicates that no prolonged closure was detected, amber calls out caution, red indicates a prolonged closure warning or a monitoring error, and gray covers idle and unavailable tracking. Warnings leave the webcam preview visible while frames are available.
+DriverAlert presents the input preview and tracking information beside session metrics, fatigue indicators, and a selectable 45-second analytics chart. The driver status panel uses text and color. Green indicates that no prolonged closure was detected, amber calls out caution, red indicates a prolonged closure warning or a monitoring error, and gray covers idle and unavailable tracking. Warnings leave the webcam preview visible while frames are available.
 
 ## Dashboard and settings
 
@@ -11,7 +11,9 @@ Settings take effect during the current session. They are kept in memory for the
 | Control | Effect |
 | --- | --- |
 | Show landmarks | Toggles the existing frame overlay. The face box and tracking remain active. |
-| Show EAR graph | Hides or shows the graph. Recent history continues to accumulate while the graph is hidden. |
+| Show analytics chart | Hides or shows the selected EAR, MAR or rolling eye-closure chart. Recent history continues to accumulate while the chart is hidden. |
+| Mouth points | Toggles the inner-mouth landmarks. Mouth analysis continues with the overlay hidden. |
+| Experimental fatigue settings | Edits mouth thresholds, minimum yawn time, window length, valid duration and coverage. Apply validates both the eye and fatigue settings. |
 | Audible warnings | Mutes or unmutes the tone. Visual warnings and warning counts still follow detection. |
 | Alarm volume | Adjusts gain on compatible Java Sound mixers. Zero is silent. If the opened mixer has fixed volume, the slider is disabled and the mute control remains available. |
 
@@ -27,7 +29,7 @@ The warning image is an isolated UI fixture with synthetic metrics and no video.
 
 `DashboardController` polls one `MonitoringService` with an `AnimationTimer` on the JavaFX Application Thread. It reads `snapshot.detectionAt(now)` and the camera watchdog even when the published snapshot has not changed. An expired detection clears the displayed EAR and closure and stops the alarm. Completed event counts remain visible while the session runs, including during tracking loss. Stopping, completing a clip, or failing clears the active metrics and chart. A completed summary is kept separately. Duration starts when the service accepts Start and uses a monotonic clock. Processing FPS comes from the service's measurement.
 
-`EarHistory` keeps up to 451 timestamped samples from the last 45 seconds, at most one per 100 ms. It ignores repeated timestamps and records segment breaks at observed tracking loss, at staleness, and after capture-time gaps longer than the configured observation limit. Because the service coalesces frames, a gap that occurs entirely between UI polls may be unobservable. `EarChart` redraws a Canvas at up to 10 Hz and on resize. It uses the published closure threshold and omits the connecting stroke across a segment break.
+`EarHistory` keeps up to 451 timestamped samples from the last 45 seconds, at most one per 100 ms. It ignores repeated timestamps and records segment breaks at observed tracking loss, at staleness, and after capture-time gaps longer than the configured observation limit. EAR retains its original UI-sampled trace. The MAR and rolling-closure charts also honor worker continuity markers when polling skips a brief loss of measurement. `EarChart` redraws a Canvas at up to 10 Hz and on resize. It uses the published closure threshold and omits the connecting stroke across a segment break.
 
 The monitoring worker continues to own webcam capture and OpenCV objects. JavaFX reads immutable snapshots and reuses its writable image buffer when the frame dimensions match. There is no additional camera pipeline or recording.
 
@@ -39,7 +41,7 @@ The audio worker coalesces requests and performs device calls off the JavaFX and
 
 The tone is synthesized in Java as 16-bit PCM. No external sound file or third-party audio license is required.
 
-## Verification
+## Stage 3 verification
 
 Run from the repository root with JDK 25:
 
@@ -74,3 +76,7 @@ Perform every physical check while seated and stationary. Grant camera access to
 ## Stage 4 controls
 
 The source row selects a webcam or a local clip, controls calibration, and opens the latest completed summary. The original settings and dashboard remain available. Detection settings take effect on Apply, can be reset, and share a validation path with calibration. The threshold display shows the effective close and reopen EAR values and the baseline when automatic mode is active. A closure threshold change clears the previous graph trace. Recorded charts use media time. The preview and metrics area scrolls when the settings panel reduces the available height. [Stage 4 controls and verification](stage-4.md)
+
+## Stage 5 controls
+
+Use the chart selector to switch between EAR, MAR and rolling eye closure. MAR shows the active opening threshold. The fatigue panel separates current mouth readings, running session totals, and rolling closure and frequency. The independent coverage figures show how much source time was valid for each metric. After Stop or EOF, the summary includes session-wide measurements from the worker. [Stage 5 controls and semantics](stage-5.md)

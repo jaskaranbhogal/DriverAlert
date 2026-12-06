@@ -35,3 +35,13 @@ Run the webcam steps above while seated and stationary. The packaged decoder can
 4. After Stop, read the summary and restart. Confirm that active counts restart and the preceding summary remains accessible. Use the hardware checklist to verify actual speaker output and alert clearing. [Dashboard hardware acceptance](dashboard.md#hardware-acceptance-on-macos)
 5. Open a local clip, play it through EOF, and confirm preview, recorded-source labeling, summary, and Replay. Try stopping partway through a replay, switching to Webcam, and opening an invalid file. Use a known timed closure clip for media-time checks.
 6. Verify cleanup by closing the app while streaming and releasing playback before trying another source. Test the smallest supported dashboard window with Settings and a summary open.
+
+## Stage 5 acceptance
+
+1. Start a stationary webcam session or open a consented, well-lit frontal recording. Toggle **Mouth points**. Select **Mouth aspect ratio** and confirm the MAR trace and opening threshold. Select **Rolling eye closure** to inspect the percent scale.
+2. Observe the coverage and warm-up. With defaults, verify the rolling metrics appear after 10 valid seconds when coverage reaches 70%. Briefly leave the frame and verify current MAR and opening duration clear, the chart traces break, and coverage falls. Check dark or blank footage for unavailable values and zero event counts.
+3. Briefly open the mouth, then sustain an opening longer than 1.5 seconds. Verify a single potential yawn for the sustained episode. Stay open, leave and return to view, then close and reopen to verify that another count requires reliable closure. Verify that yawn observations leave the EAR warning and audio unchanged.
+4. Exercise short blinks and an extended closure. Check blink rate, average blink duration, and existing warning behavior with an observer. Verify calibration suppresses event generation and restarts the eye window. Confirm invalid MAR thresholds are rejected and valid threshold and coverage changes take effect.
+5. Stop the webcam or play the recording through EOF. Open **Last summary**, check independent coverages, duration statistics, counts, and the session-wide eye-closure percentage. Start or replay and confirm fresh active totals and retention of the previous completed summary until the next completion.
+
+The deterministic tests cover irregular observation timing, interval clipping, tracking loss, settings and calibration resets, independent landmark geometry, and worker-to-dashboard data. Use the [Stage 5 verification notes](stage-5.md#verification-and-limitations) to distinguish what ran from outstanding hardware tests.

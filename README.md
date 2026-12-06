@@ -7,8 +7,9 @@ DriverAlert is a Java-based research prototype for real-time driver drowsiness d
 - A rolling 45-second EAR graph with the active closure threshold and gaps when tracking is unavailable.
 - Text and color cues for tracking, caution, and prolonged eye closure, plus an optional looping warning tone.
 - Personalized EAR calibration, adjustable thresholds and durations, recorded video playback, and completed session summaries.
+- Rolling eye closure, inner-mouth tracking, potential yawns, blink duration and frequency, plus independent eye and mouth coverage.
 
-Tracking requires one frontal face and valid measurements from both eyes. **Settings** controls the landmark overlay, EAR graph visibility, audible warnings, and volume on compatible audio devices.
+Tracking requires one frontal face. Eye classification requires two valid eye measurements, and mouth tracking uses the inner-mouth contour. **Settings** controls the landmark overlay, EAR graph visibility, audible warnings, and volume on compatible audio devices.
 
 ![DriverAlert dashboard with the camera off](docs/screenshots/dashboard-idle.png)
 
@@ -33,9 +34,11 @@ cd DriverAlert
 
 Run the setup and Maven commands from the project root so the app can find `models/`. Maven `clean verify` compiles and runs automated tests without a desktop, camera, or model files. Use `./mvnw clean compile` or `./mvnw clean test` to run the individual build steps.
 
-## Stage 4 controls
+## Monitoring and fatigue controls
 
 Choose **Open video** and **Play video** to analyze a local recording, or choose **Webcam** and **Start**. While a webcam session is running, use **Calibrate** for a five-second personalized baseline. Open **Settings** to choose threshold mode, sensitivity, and caution or warning duration. **Last summary** opens the completed session's metrics. [Stage 4 guide](docs/stage-4.md)
+
+The fatigue panel shows current MAR and mouth status, potential yawns, average blink duration, rolling eye closure, and event rates. Rolling metrics use a 60-second window by default and become available after 10 valid seconds with at least 70% coverage. Choose the EAR, MAR, or closure trace from the analytics chart. In **Settings**, enable **Mouth points** or expand **Experimental fatigue settings** to change thresholds and coverage requirements. [Stage 5 guide](docs/stage-5.md)
 
 ## Verify with a webcam
 
@@ -59,6 +62,7 @@ Run the webcam and audio acceptance checklist on a Mac while seated and stationa
 
 ## Documentation
 
+- [Stage 5 fatigue indicators, settings, and verification](docs/stage-5.md)
 - [Stage 4 calibration, recorded video, and summaries](docs/stage-4.md)
 
 - [Dashboard, screenshots, and Stage 3 verification](docs/dashboard.md)

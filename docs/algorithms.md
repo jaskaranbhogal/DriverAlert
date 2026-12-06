@@ -1,4 +1,4 @@
-# Eye Aspect Ratio and detection
+# Eye and mouth detection
 
 DriverAlert computes a dimensionless Eye Aspect Ratio (EAR) from each eye's six LBF landmark points. It uses the subject's right eye at zero-based indices 36–41 and left eye at 42–47. Each contour is ordered from one corner, across two upper lid points, to the opposite corner, then back along the lower lid.
 
@@ -8,7 +8,7 @@ EAR = (d(P2, P6) + d(P3, P5)) / (2 × d(P1, P4))
 average EAR = (left EAR + right EAR) / 2
 ```
 
-The two lid distances generally decrease as an eye closes. Dividing by eye width makes the ratio invariant to uniform scaling, and distances are unchanged by translation. The calculator uses double precision. It rejects missing points, incorrect point counts, non-finite coordinates or results, and widths below 1e-6 coordinate units. The vision pipeline additionally requires an in-frame 68-point fit and at least one pixel of width in each eye. Both eyes must produce a valid ratio to classify the frame. A valid ratio of zero can describe a fully closed eye. [Tereza Soukupová and Jan Čech, *Real-Time Eye Blink Detection Using Facial Landmarks* (2016), §2.1](https://vision.fe.uni-lj.si/cvww2016/proceedings/papers/05.pdf)
+The two lid distances generally decrease as an eye closes. Dividing by eye width makes the ratio invariant to uniform scaling, and distances are unchanged by translation. The calculator uses double precision. It rejects missing points, incorrect point counts, non-finite coordinates or results, and widths below 1e-6 coordinate units. The vision pipeline additionally requires a 68-point fit, in-frame eye contours, and at least one pixel of width in each eye. Both eyes must produce a valid ratio to classify the frame. A valid ratio of zero can describe a fully closed eye. [Tereza Soukupová and Jan Čech, *Real-Time Eye Blink Detection Using Facial Landmarks* (2016), §2.1](https://vision.fe.uni-lj.si/cvww2016/proceedings/papers/05.pdf)
 
 ## Defaults
 
@@ -36,3 +36,7 @@ The dashboard can suppress an aged measurement between frames using the same obs
 ## Calibration and live configuration
 
 During a webcam calibration attempt, collection replaces ordinary closure classification. The worker filters candidates over a five-second window and uses a median baseline. Personalized base thresholds are 70% and 80% of the accepted baseline. A threshold or duration update starts a fresh observation interval and retains completed session events. [Calibration filters and coverage requirements](stage-4.md#calibration-and-settings)
+
+## Stage 5 fatigue analytics
+
+The worker reuses the EAR classifier state to accumulate rolling closed and valid time. Only intervals bounded by adjacent reliable observations qualify. The older observation determines the interval state and the rolling boundary clips partial intervals. The default 60-second window requires 10 valid seconds and 70% coverage. Blink frequency counts completed blinks per valid eye minute. Extended closures exceed the configured maximum normal blink duration. MAR uses the average of distances 61–67, 62–66 and 63–65 divided by the mouth width between 60 and 64. Potential yawns use independent MAR hysteresis with defaults of 0.50, 0.35, and 1,500 ms observed opening. [Stage 5 formulas and timing](stage-5.md)
