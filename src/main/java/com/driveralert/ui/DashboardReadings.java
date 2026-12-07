@@ -12,17 +12,19 @@ public final class DashboardReadings {
     public static final String UNAVAILABLE = "—";
 
     public enum Status {
-        IDLE("Idle", "Start monitoring to open the camera.", "neutral"),
+        IDLE("Inactive", "Monitoring is paused. Start a session when ready.", "neutral"),
         STARTING("Starting", "Loading the tracking models and opening the camera.", "neutral"),
         STOPPING("Stopping", "Releasing the camera.", "neutral"),
         COMPLETED("Completed", "Video analysis is complete. Open Last summary for results.", "neutral"),
         CALIBRATING("Calibrating", "Keep one face in view while measurements are collected.", "neutral"),
         MONITORING("Monitoring", "No prolonged eye closure detected.", "normal"),
         EYES_CLOSED("Eyes closed", "Measuring continuous eye closure.", "notice"),
-        CAUTION("Caution", "Sustained eye closure detected.", "caution"),
-        WARNING("Prolonged Eye Closure Detected", "Continuous closure has reached the warning duration.", "warning"),
+        CAUTION("Warning", "Prolonged eye closure detected. Stay alert.", "caution"),
+        WARNING("Critical alert", "Drowsiness alert. Continuous closure reached the warning duration.", "warning"),
         TRACKING_LOST("Tracking lost", "Eye activity cannot currently be measured.", "neutral"),
-        ERROR("Monitoring error", "Check the camera message and restart monitoring when ready.", "warning");
+        ERROR("Monitoring error", "Check the selected source and restart monitoring.", "unavailable"),
+        CAMERA_UNAVAILABLE("Camera unavailable", "Check the camera connection or choose a recording.", "unavailable"),
+        VIDEO_UNAVAILABLE("Video unavailable", "Check the recording or choose another file.", "unavailable");
 
         public final String title;
         public final String detail;

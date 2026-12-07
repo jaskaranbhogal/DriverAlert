@@ -14,11 +14,16 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TableView;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.image.ImageView;
+import javafx.scene.layout.Region;
+import javafx.stage.Window;
 import javafx.stage.Stage;
 
 /** Opt-in graphical integration check using a caller-supplied, generated video fixture. */
 public final class GuiIntegrationSmoke {
-    private record Ui(DriverAlertApp app, Stage stage, TabPane navigation) {}
+    private record Ui(DriverAlertApp app, Stage stage, TabPane navigation, DashboardController dashboard) {}
 
     private GuiIntegrationSmoke() {}
 
@@ -28,12 +33,27 @@ public final class GuiIntegrationSmoke {
         Platform.startup(() -> Platform.setImplicitExit(false));
         Ui ui = null;
         try {
-            ui = fx(() -> open(clip));
+            ui = fx(GuiIntegrationSmoke::open);
             Ui application = ui;
             fx(() -> {
                 snapshot(application.stage().getScene(), destination.resolve("live-idle.png"));
+                application.stage().setWidth(1200);
+                application.stage().setHeight(880);
+                application.dashboard().openVideo(clip);
                 liveButton(application, "#startButton").fire();
-                application.navigation().getSelectionModel().select(1);
+                return null;
+            });
+            await(() -> ((ImageView) application.navigation().getTabs().getFirst().getContent().lookup("#preview"))
+                    .getImage() != null, "rendered recording preview");
+            await(() -> !"—".equals(((javafx.scene.control.Label) application.navigation().getTabs().getFirst()
+                    .getContent().lookup("#processingFps")).getText()), "updated live readings");
+            fx(() -> {
+                snapshot(application.stage().getScene(), destination.resolve("live-video-1200.png"));
+                navigate(application, "Research & evaluation");
+                snapshot(application.stage().getScene(), destination.resolve("research-fixture.png"));
+                navigate(application, "Camera settings");
+                snapshot(application.stage().getScene(), destination.resolve("camera-settings.png"));
+                navigate(application, "Session history");
                 return null;
             });
             await(() -> !historyButton(application, "Save latest session").isDisabled(), "video EOF and completed session");
@@ -53,11 +73,27 @@ public final class GuiIntegrationSmoke {
                 if (!details.getTabs().get(1).getContent().isVisible()) {
                     throw new IllegalStateException("Timeline did not become visible.");
                 }
-                details.getSelectionModel().select(2);
                 snapshot(application.stage().getScene(), destination.resolve("history-fixture.png"));
-                application.navigation().getSelectionModel().select(2);
-                application.navigation().getSelectionModel().select(3);
-                application.navigation().getSelectionModel().select(0);
+                details.getSelectionModel().select(2);
+                application.stage().setWidth(application.stage().getMinWidth());
+                application.stage().setHeight(application.stage().getMinHeight());
+                return null;
+            });
+            await(() -> application.stage().getScene().getWidth() <= 880, "compact workspace resize");
+            fx(() -> {
+                assertPageFits((ScrollPane) application.navigation().getTabs().get(1).getContent());
+                navigate(application, "Camera settings");
+                var settings = (ScrollPane) application.navigation().getTabs().get(3).getContent();
+                assertPageFits(settings);
+                ((Button) settings.lookup("#visionSettingsButton")).fire();
+                var visionDialog = Window.getWindows().stream().filter(Window::isShowing)
+                        .filter(window -> window instanceof Stage stage
+                                && "Vision and distraction settings".equals(stage.getTitle()))
+                        .findFirst().orElseThrow(() -> new IllegalStateException("Vision settings did not open."));
+                visionDialog.hide();
+                navigate(application, "About");
+                snapshot(application.stage().getScene(), destination.resolve("about.png"));
+                navigate(application, "Live monitoring");
                 if (liveButton(application, "#startButton").isDisabled()) {
                     throw new IllegalStateException("Replay unavailable after navigation.");
                 }
@@ -66,7 +102,7 @@ public final class GuiIntegrationSmoke {
                 return null;
             });
             await(() -> !liveButton(application, "#startButton").isDisabled(), "video stopped and controls restored");
-            System.out.println("GUI smoke passed: compact layout, video EOF, save, history, timeline, charts, navigation, replay and stop.");
+            System.out.println("GUI smoke passed: compact and 1200 px layouts, sidebar, recording preview, settings, history, timeline, charts, replay and stop.");
         } finally {
             if (ui != null) {
                 Ui application = ui;
@@ -80,18 +116,35 @@ public final class GuiIntegrationSmoke {
         }
     }
 
-    private static Ui open(Path clip) throws Exception {
+    private static Ui open() throws Exception {
         var stage = new Stage();
         var app = new DriverAlertApp();
         app.start(stage);
         stage.setWidth(stage.getMinWidth());
         stage.setHeight(stage.getMinHeight());
-        var root = (TabPane) stage.getScene().getRoot();
+        var root = (TabPane) stage.getScene().lookup("#workspacePages");
         var controller = DriverAlertApp.class.getDeclaredField("dashboard");
         controller.setAccessible(true);
         var dashboard = (DashboardController) controller.get(app);
-        dashboard.openVideo(clip);
-        return new Ui(app, stage, root);
+        return new Ui(app, stage, root, dashboard);
+    }
+
+    private static void navigate(Ui ui, String page) {
+        var link = ui.stage().getScene().getRoot().lookupAll(".nav-link").stream()
+                .filter(node -> node instanceof ToggleButton button && page.equals(button.getText()))
+                .map(ToggleButton.class::cast).findFirst().orElseThrow();
+        link.fire();
+        if (!link.isSelected() || !page.equals(ui.navigation().getSelectionModel().getSelectedItem().getText())) {
+            throw new IllegalStateException("Sidebar did not switch to " + page);
+        }
+    }
+
+    private static void assertPageFits(ScrollPane page) {
+        page.getScene().getRoot().applyCss();
+        page.getScene().getRoot().layout();
+        if (page.getContent() instanceof Region content && content.getWidth() > page.getViewportBounds().getWidth() + 2) {
+            throw new IllegalStateException("Workspace page exceeds its viewport width.");
+        }
     }
 
     private static Button liveButton(Ui ui, String id) {
