@@ -16,7 +16,6 @@ import com.driveralert.model.EyeMetrics;
 import com.driveralert.model.FatigueAssessment;
 import com.driveralert.model.HeadPoseMetrics;
 import com.driveralert.model.MonitoringResult;
-import com.driveralert.model.MouthMetrics.Status;
 import com.driveralert.model.PoseCalibrationResult;
 import com.driveralert.model.SessionSummary;
 import com.driveralert.util.AppVersion;
@@ -50,7 +49,6 @@ public final class SessionTimeline {
     private long previousTime;
     private Boolean tracked;
     private int extendedIndex = -1;
-    private int yawnIndex = -1;
     private long omittedEvents;
     private long omittedPrioritySamples;
     private long interval = 250;
@@ -121,19 +119,10 @@ public final class SessionTimeline {
             hadEvents = true;
         }
         var mouth = fatigue.mouth();
-        if (yawnIndex >= 0 && (mouth.status() != Status.POSSIBLE_YAWN
-                || fatigue.mouthSegment() != oldFatigue.mouthSegment())) {
-            boolean ended = fatigue.mouthSegment() == oldFatigue.mouthSegment()
-                    && mouth.status() == Status.NORMAL;
-            finishEvent(yawnIndex, ended ? State.COMPLETED : State.INTERRUPTED,
-                    ended ? mouth.lastCompletedOpeningMillis().orElse(oldFatigue.mouth().openingMillis())
-                            : oldFatigue.mouth().openingMillis());
-            yawnIndex = -1;
-        }
         if (mouth.potentialYawns() > (oldFatigue == null ? 0 : oldFatigue.mouth().potentialYawns())) {
-            int index = events.size();
-            add(Type.YAWN, time, mouth.openingMillis(), State.CONFIRMED, Map.of("mar", mouth.mar()), "", null);
-            yawnIndex = index < events.size() ? index : -1;
+            double previousMar = oldFatigue == null ? Double.NaN : oldFatigue.mouth().mar();
+            add(Type.YAWN, time, mouth.lastCompletedOpeningMillis().orElseThrow(), State.COMPLETED,
+                    Double.isFinite(previousMar) ? Map.of("mar", previousMar) : Map.of(), "", null);
             hadEvents = true;
         }
         if (pose.potentialNods() > (previousPose == null ? 0 : previousPose.potentialNods())) {
@@ -307,10 +296,6 @@ public final class SessionTimeline {
                                 DistractionSummary distraction) {
         if (extendedIndex >= 0) {
             closeExtended(State.INTERRUPTED, previous.eyeClosureMillis());
-        }
-        if (yawnIndex >= 0) {
-            finishEvent(yawnIndex, State.INTERRUPTED, previous.fatigue().mouth().openingMillis());
-            yawnIndex = -1;
         }
         if (lastSample != null) {
             retainBoundary(lastSample);

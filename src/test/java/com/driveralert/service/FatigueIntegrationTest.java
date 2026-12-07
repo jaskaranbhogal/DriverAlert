@@ -69,7 +69,7 @@ class FatigueIntegrationTest {
         var calibrated = new Control(profile.calibrated(.40), settings, Action.APPLY);
         assertTrue(Double.isNaN(sample(calibrated, 300, .30, .60, true).rollingClosurePercent()));
         sample(calibrated, 400, .30, .60, true);
-        assertEquals(0, sample(calibrated, 500, .30, .60, true).rollingClosurePercent());
+        assertEquals(0, sample(calibrated, 500, .30, .20, true).rollingClosurePercent());
 
         var calibrate = new Control(calibrated.profile(), settings, Action.CALIBRATE);
         for (int time = 600; time <= 1400; time += 100) {
@@ -128,12 +128,12 @@ class FatigueIntegrationTest {
     @Test
     void staleSnapshotClearsMouthAndRollingReadingsWithoutDiscardingHistoricalCount() {
         SessionAnalysis.Reading result = null;
-        for (int time = 0; time <= 500; time += 100) {
-            result = analysis.observe(control, eyes(time, .30), .60, true, 10, ms(1000 + time));
+        for (int time = 0; time <= 1100; time += 100) {
+            result = analysis.observe(control, eyes(time, .30), time == 500 ? .20 : .60, true, 10, ms(1000 + time));
         }
-        var snapshot = new Snapshot(State.RUNNING, "Tracked", 68, 10, "", null, ms(1500), result.detection());
-        assertEquals(Status.POSSIBLE_YAWN, snapshot.detectionAt(ms(1750)).fatigue().mouth().status());
-        var stale = DashboardReadings.effectiveDetection(snapshot, ms(1751)).fatigue();
+        var snapshot = new Snapshot(State.RUNNING, "Tracked", 68, 10, "", null, ms(2100), result.detection());
+        assertEquals(Status.POSSIBLE_YAWN, snapshot.detectionAt(ms(2350)).fatigue().mouth().status());
+        var stale = DashboardReadings.effectiveDetection(snapshot, ms(2351)).fatigue();
         assertEquals(Status.UNAVAILABLE, stale.mouth().status());
         assertEquals(1, stale.mouth().potentialYawns());
         assertEquals(0, stale.mouth().openingMillis());

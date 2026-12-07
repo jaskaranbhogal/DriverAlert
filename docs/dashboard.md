@@ -75,7 +75,7 @@ Perform every physical check while seated and stationary. Grant camera access to
 
 ## Stage 4 controls
 
-The source row selects a webcam or a local clip, controls calibration, and opens the latest completed summary. The original settings and dashboard remain available. Detection settings take effect on Apply, can be reset, and share a validation path with calibration. The threshold display shows the effective close and reopen EAR values and the baseline when automatic mode is active. A closure threshold change clears the previous graph trace. Recorded charts use media time. The preview and metrics area scrolls when the settings panel reduces the available height. [Stage 4 controls and verification](stage-4.md)
+The source row selects a webcam or a local clip, controls calibration, and opens the latest completed summary. The original settings and dashboard remain available. Detection settings take effect on Apply, can be reset, and share a validation path with calibration. The threshold display shows the effective close and reopen EAR values and the baseline when automatic mode is active. A closure threshold change clears the previous graph trace. Recorded charts use media time. Settings and metrics scroll together in the right column while the full input preview stays in view. The settings panel shows whether detection edits are pending. Higher sensitivity detects subtler eye closure and may increase false alerts. [Stage 4 controls and verification](stage-4.md)
 
 ## Stage 5 controls
 

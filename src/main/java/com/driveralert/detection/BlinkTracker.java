@@ -37,15 +37,20 @@ public final class BlinkTracker {
     }
 
     public void reopen(long closureNanos) {
+        reopen(closureNanos, closureNanos, false);
+    }
+
+    void reopen(long closureNanos, long blinkNanos, boolean sampledShortBlink) {
         observeClosure(closureNanos);
         completedClosures++;
         lastClosureNanos = closureNanos;
         totalClosureNanos += closureNanos;
-        if (candidate && closureNanos >= minimumNanos && closureNanos <= maximumNanos) {
+        if (candidate && closureNanos <= maximumNanos && blinkNanos <= maximumNanos
+                && (closureNanos >= minimumNanos || sampledShortBlink)) {
             count++;
-            totalBlinkNanos += closureNanos;
-            lastBlinkNanos = closureNanos;
-            longestBlinkNanos = Math.max(longestBlinkNanos, closureNanos);
+            totalBlinkNanos += blinkNanos;
+            lastBlinkNanos = blinkNanos;
+            longestBlinkNanos = Math.max(longestBlinkNanos, blinkNanos);
         }
         cancelClosure();
     }

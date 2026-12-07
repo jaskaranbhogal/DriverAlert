@@ -35,6 +35,46 @@ class DrowsinessDetectorTest {
         assertEquals(1, observe(160, 0.30).blinkCount());
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {33, 40, 50})
+    void countsClearlySampledOneFrameBlinksAtWebcamCadences(int interval) {
+        observe(0, .30);
+        observe(interval, .12);
+        assertEquals(1, observe(interval * 2L, .30).blinkCount());
+        assertEquals(interval, detector.eyeEvents().averageBlinkMillis().orElseThrow());
+        assertEquals(1, observe(interval * 3L, .30).blinkCount());
+    }
+
+    @Test
+    void rejectsShortUnilateralBorderlineAndUnbracketedDips() {
+        observe(0, .30);
+        detector.observe(new EyeMetrics(.12, .26, true, MILLISECONDS.toNanos(40)), 25);
+        assertEquals(0, observe(80, .30).blinkCount());
+        observe(120, .195);
+        assertEquals(0, observe(160, .30).blinkCount());
+        observe(177, .12);
+        assertEquals(0, observe(194, .30).blinkCount());
+        observe(310, .12);
+        assertEquals(0, observe(350, .30).blinkCount());
+        observe(390, .12);
+        detector.observe(EyeMetrics.unavailable(MILLISECONDS.toNanos(410)), 25);
+        assertEquals(0, observe(430, .30).blinkCount());
+    }
+
+    @Test
+    void honorsIrregularFrameTimingAndCountsMultiFrameBlinksAtHigherRates() {
+        observe(0, .30);
+        observe(32, .12);
+        assertEquals(1, observe(75, .30).blinkCount());
+        assertEquals(37, detector.eyeEvents().lastCompletedBlinkMillis().orElseThrow());
+        observe(92, .12);
+        observe(109, .12);
+        observe(125, .12);
+        observe(142, .12);
+        assertEquals(2, observe(159, .30).blinkCount());
+        assertEquals(67, detector.eyeEvents().lastCompletedBlinkMillis().orElseThrow());
+    }
+
     @Test
     void cautionAndWarningUseExactBoundariesAndCountOncePerEpisode() {
         observe(0, 0.30);

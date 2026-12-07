@@ -21,26 +21,29 @@ class YawnDetectorTest {
     }
 
     @Test
-    void prolongedOpeningCountsOnceAndReliableClosureRearms() {
+    void prolongedOpeningCountsOnceAtClosureAndReliableClosureRearms() {
         assertEquals(0, open(0, 1250).potentialYawns());
         assertEquals(Status.POSSIBLE_YAWN, sample(1500, .4).status());
-        assertEquals(1, open(1750, 3000).potentialYawns());
+        assertEquals(0, open(1750, 3000).potentialYawns());
         var closed = sample(3250, .20);
+        assertEquals(1, closed.potentialYawns());
         assertEquals(3250, closed.longestOpeningMillis().orElseThrow());
-        assertEquals(2, open(3500, 5000).potentialYawns());
+        assertEquals(1, open(3500, 5000).potentialYawns());
+        assertEquals(2, sample(5100, .20).potentialYawns());
     }
 
     @Test
-    void interruptedCandidatesNeedFreshDurationAndConfirmedEpisodesNeedClosure() {
+    void interruptedCandidatesNeedFreshDurationEvenAfterReachingTheMinimum() {
         open(0, 1250);
         assertEquals(Status.UNAVAILABLE, sample(1500, Double.NaN).status());
         assertEquals(0, open(1750, 3000).potentialYawns());
-        assertEquals(1, sample(3250, .55).potentialYawns());
-        assertEquals(1, sample(3400, Double.NaN).potentialYawns());
-        assertEquals(Status.MOUTH_OPEN, open(3500, 5500).status());
-        assertEquals(1, sample(5600, .55).potentialYawns());
-        sample(5650, .25);
-        assertEquals(2, open(5700, 7200).potentialYawns());
+        assertEquals(Status.POSSIBLE_YAWN, sample(3250, .55).status());
+        assertEquals(0, sample(3400, Double.NaN).potentialYawns());
+        assertEquals(0, sample(3500, .25).potentialYawns());
+        assertEquals(Status.POSSIBLE_YAWN, open(3600, 5600).status());
+        assertEquals(1, sample(5650, .25).potentialYawns());
+        assertEquals(1, open(5700, 7200).potentialYawns());
+        assertEquals(2, sample(7300, .25).potentialYawns());
     }
 
     @Test
@@ -61,7 +64,17 @@ class YawnDetectorTest {
         open(1750, 2500);
         detector.configure(new FatigueSettings(.55, .30, 1000, 60_000, 10_000, .70), 250);
         assertEquals(1, sample(2600, .60).potentialYawns());
-        assertEquals(2, open(2850, 3600).potentialYawns());
+        assertEquals(1, open(2850, 3600).potentialYawns());
+        assertEquals(2, sample(3600 + 250, .25).potentialYawns());
+    }
+
+    @Test
+    void firstQualifyingClosingFrameRecordsExactDuration() {
+        open(0, 1250);
+        var closed = sample(1500, .35);
+        assertEquals(1, closed.potentialYawns());
+        assertEquals(1500, closed.lastCompletedOpeningMillis().orElseThrow());
+        assertEquals(1, sample(1550, .35).potentialYawns());
     }
 
     private MouthMetrics open(long from, long through) {

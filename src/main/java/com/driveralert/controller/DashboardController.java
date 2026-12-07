@@ -50,10 +50,12 @@ import javafx.stage.FileChooser;
 import javafx.util.StringConverter;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 
@@ -71,6 +73,8 @@ public final class DashboardController implements AutoCloseable {
 
     @FXML private Pane dashboard;
     @FXML private Pane previewPane;
+    @FXML private Pane cameraPanel;
+    @FXML private ScrollPane telemetryScroll;
     @FXML private ImageView preview;
     @FXML private Label previewPlaceholder;
     @FXML private Button startButton;
@@ -144,6 +148,8 @@ public final class DashboardController implements AutoCloseable {
     @FXML private Label calibrationMessage;
     @FXML private Label sensitivityValue;
     @FXML private Label settingsMessage;
+    @FXML private Label settingsState;
+    private boolean loadingSettings;
     @FXML private ProgressBar calibrationBar;
     @FXML private ChoiceBox<Mode> thresholdMode;
     @FXML private TextField manualClose;
@@ -218,6 +224,19 @@ public final class DashboardController implements AutoCloseable {
                 "Review the latest completed session. Save it from Session history."));
         settingsPanel.visibleProperty().bind(settingsButton.selectedProperty());
         settingsPanel.managedProperty().bind(settingsPanel.visibleProperty());
+        settingsButton.selectedProperty().addListener((observable, previous, open) -> {
+            if (open) {
+                telemetryScroll.setVvalue(0);
+            }
+        });
+        cameraPanel.addEventHandler(ScrollEvent.SCROLL, event -> {
+            double travel = telemetryScroll.getContent().getLayoutBounds().getHeight()
+                    - telemetryScroll.getViewportBounds().getHeight();
+            if (travel > 0 && event.getDeltaY() != 0 && !event.isControlDown()) {
+                telemetryScroll.setVvalue(Math.clamp(telemetryScroll.getVvalue() - event.getDeltaY() / travel, 0, 1));
+                event.consume();
+            }
+        });
         var compact = PseudoClass.getPseudoClass("compact");
         dashboard.heightProperty().addListener((observable, previous, height) ->
                 dashboard.pseudoClassStateChanged(compact, height.doubleValue() < 650));
@@ -266,6 +285,12 @@ public final class DashboardController implements AutoCloseable {
         });
         sensitivity.valueProperty().addListener((observable, previous, value) ->
                 sensitivityValue.setText(String.format(Locale.ROOT, "Sensitivity %+d%%", Math.round(value.doubleValue()))));
+        for (var field : new TextField[] {manualClose, manualReopen, cautionDuration, warningDuration,
+                mouthOpenThreshold, mouthCloseThreshold, yawnDuration, rollingWindow, minimumValid, minimumCoverage}) {
+            field.textProperty().addListener(observable -> markSettingsEdited());
+        }
+        thresholdMode.valueProperty().addListener(observable -> markSettingsEdited());
+        sensitivity.valueProperty().addListener(observable -> markSettingsEdited());
         refresh();
         timer.start();
     }
@@ -337,8 +362,10 @@ public final class DashboardController implements AutoCloseable {
                     manual ? Double.parseDouble(manualReopen.getText().trim()) : 0,
                     (int) Math.round(sensitivity.getValue()), Long.parseLong(cautionDuration.getText().trim()),
                     Long.parseLong(warningDuration.getText().trim())), fatigue);
-            settingsMessage.setText("Detection settings applied.");
+            settingsState.setText("Detection settings are applied.");
+            settingsMessage.setVisible(false);
             refresh();
+            return;
         } catch (NumberFormatException e) {
             settingsMessage.setText("Enter numerical thresholds and coverage, and whole-number durations in the listed units.");
         } catch (ArithmeticException e) {
@@ -354,8 +381,9 @@ public final class DashboardController implements AutoCloseable {
         var defaults = DetectionProfile.defaults();
         savedCalibration = null;
         monitoring.configure(defaults, FatigueSettings.defaults());
-        loadDetectionSettings(defaults);
-        loadFatigueSettings(FatigueSettings.defaults());
+        displayedProfile = null;
+        displayedFatigueSettings = null;
+        settingsState.setText("Detection settings are applied.");
         settingsMessage.setText("Detection defaults restored.");
         settingsMessage.setVisible(true);
         refresh();
@@ -385,15 +413,18 @@ public final class DashboardController implements AutoCloseable {
     }
 
     private void loadDetectionSettings(DetectionProfile profile) {
+        loadingSettings = true;
         thresholdMode.setValue(profile.mode());
         manualClose.setText(Double.toString(profile.base().closureThreshold()));
         manualReopen.setText(Double.toString(profile.base().reopeningThreshold()));
         cautionDuration.setText(Long.toString(profile.base().cautionMillis()));
         warningDuration.setText(Long.toString(profile.base().warningMillis()));
         sensitivity.setValue(profile.sensitivityPercent());
+        loadingSettings = false;
     }
 
     private void loadFatigueSettings(FatigueSettings settings) {
+        loadingSettings = true;
         mouthOpenThreshold.setText(Double.toString(settings.mouthOpenThreshold()));
         mouthCloseThreshold.setText(Double.toString(settings.mouthCloseThreshold()));
         yawnDuration.setText(Long.toString(settings.minimumYawnMillis()));
@@ -401,6 +432,14 @@ public final class DashboardController implements AutoCloseable {
         minimumValid.setText(Long.toString(settings.minimumValidMillis() / 1000));
         minimumCoverage.setText(java.math.BigDecimal.valueOf(settings.minimumCoverage())
                 .movePointRight(2).stripTrailingZeros().toPlainString());
+        loadingSettings = false;
+    }
+
+    private void markSettingsEdited() {
+        if (!loadingSettings) {
+            settingsState.setText("Unapplied changes. Select Apply to update detection.");
+            settingsMessage.setVisible(false);
+        }
     }
 
     private static double number(TextField field) {
@@ -751,7 +790,7 @@ public final class DashboardController implements AutoCloseable {
         var settings = snapshot.detection().settings();
         String baseline = profile.mode() == Mode.CALIBRATED
                 ? String.format(Locale.ROOT, " · Baseline %.3f", profile.baselineEar()) : "";
-        activeThresholds.setText(String.format(Locale.ROOT, "%s · Close %.3f · Reopen %.3f%s",
+        activeThresholds.setText(String.format(Locale.ROOT, "Active EAR · %s · Close %.3f · Reopen %.3f%s",
                 modeLabel(profile.mode()), settings.closureThreshold(), settings.reopeningThreshold(), baseline));
 
         var progress = snapshot.calibration();
