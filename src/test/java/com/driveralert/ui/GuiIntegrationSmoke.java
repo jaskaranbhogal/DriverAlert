@@ -5,6 +5,7 @@ import com.driveralert.controller.DashboardController;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
@@ -149,8 +150,9 @@ public final class GuiIntegrationSmoke {
         }
         liveButton(ui, "#resetDetection").fire();
         var chart = (ChoiceBox<?>) live.lookup("#chartSeries");
-        if (chart.getItems().size() != 5) {
-            throw new IllegalStateException("Monitoring chart options are missing.");
+        if (!chart.getItems().containsAll(List.of("Eye aspect ratio", "Mouth aspect ratio",
+                "Rolling eye closure", "Head pose", "Fatigue score"))) {
+            throw new IllegalStateException("Monitoring chart options are missing: " + chart.getItems());
         }
         for (int index = 0; index < chart.getItems().size(); index++) {
             chart.getSelectionModel().select(index);
