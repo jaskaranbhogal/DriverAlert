@@ -62,61 +62,6 @@
         </HBox>
     </VBox>
 
-    <VBox fx:id="settingsPanel" styleClass="panel,preferences" visible="false" spacing="8">
-        <HBox alignment="CENTER_LEFT" spacing="18">
-            <CheckBox fx:id="landmarkOverlay" text="Show landmarks" selected="true"/>
-            <CheckBox fx:id="mouthOverlay" text="Mouth points"/>
-            <CheckBox fx:id="showGraph" text="Show analytics chart" selected="true"/>
-            <CheckBox fx:id="audibleWarnings" text="Audible warnings" selected="true"/>
-            <Region HBox.hgrow="ALWAYS"/>
-            <Label text="Alarm volume" styleClass="muted"/>
-            <Slider fx:id="volume" min="0" max="100" value="65" prefWidth="110" blockIncrement="5"
-                    accessibleText="Alarm volume"/>
-            <Label fx:id="volumeValue" minWidth="34" styleClass="volume-value"/>
-        </HBox>
-        <FlowPane hgap="9" vgap="7">
-            <Label text="Thresholds" styleClass="muted"/>
-            <ChoiceBox fx:id="thresholdMode" accessibleText="Threshold mode"/>
-            <Label text="Close" styleClass="muted"/>
-            <TextField fx:id="manualClose" prefColumnCount="5" accessibleText="Base closure threshold"/>
-            <Label text="Reopen" styleClass="muted"/>
-            <TextField fx:id="manualReopen" prefColumnCount="5" accessibleText="Base reopening threshold"/>
-            <Label fx:id="sensitivityValue" text="Sensitivity 0%" styleClass="muted"/>
-            <Slider fx:id="sensitivity" min="-25" max="25" value="0" prefWidth="100" blockIncrement="1"
-                    accessibleText="Detection sensitivity"/>
-        </FlowPane>
-        <FlowPane hgap="9" vgap="7">
-            <Label text="Caution (ms)" styleClass="muted"/>
-            <TextField fx:id="cautionDuration" prefColumnCount="6" accessibleText="Caution duration in milliseconds"/>
-            <Label text="Warning (ms)" styleClass="muted"/>
-            <TextField fx:id="warningDuration" prefColumnCount="6" accessibleText="Warning duration in milliseconds"/>
-            <Button fx:id="applyDetection" text="Apply" onAction="#applyDetectionSettings"/>
-            <Button fx:id="resetDetection" text="Reset detection defaults" onAction="#resetDetectionSettings"/>
-            <Button text="Head pose settings…" onAction="#showPoseSettings"/>
-            <Button text="Assessment settings…" onAction="#showAssessmentSettings"/>
-            <Button fx:id="visionSettingsButton" text="Vision and distraction…" onAction="#showVisionSettings"/>
-        </FlowPane>
-        <TitledPane text="Experimental fatigue settings" expanded="false">
-            <FlowPane hgap="9" vgap="7">
-                <Label text="MAR open" styleClass="muted"/>
-                <TextField fx:id="mouthOpenThreshold" prefColumnCount="5" accessibleText="MAR open"/>
-                <Label text="MAR close" styleClass="muted"/>
-                <TextField fx:id="mouthCloseThreshold" prefColumnCount="5" accessibleText="MAR close"/>
-                <Label text="Yawn (ms)" styleClass="muted"/>
-                <TextField fx:id="yawnDuration" prefColumnCount="5" accessibleText="Yawn (ms)"/>
-                <Label text="Window (s)" styleClass="muted"/>
-                <TextField fx:id="rollingWindow" prefColumnCount="5" accessibleText="Window (s)"/>
-                <Label text="Valid time (s)" styleClass="muted"/>
-                <TextField fx:id="minimumValid" prefColumnCount="5" accessibleText="Valid time (s)"/>
-                <Label text="Coverage (%)" styleClass="muted"/>
-                <TextField fx:id="minimumCoverage" prefColumnCount="5" accessibleText="Coverage (%)"/>
-            </FlowPane>
-        </TitledPane>
-        <Label fx:id="settingsMessage" styleClass="muted" wrapText="true" visible="false"
-               managed="${settingsMessage.visible}"/>
-        <Label fx:id="audioNote" styleClass="muted" visible="false" managed="${audioNote.visible}" wrapText="true"/>
-    </VBox>
-
     <HBox fx:id="statusPanel" alignment="CENTER_LEFT" spacing="12" styleClass="status-panel">
         <Region styleClass="status-dot"/>
         <VBox spacing="3" HBox.hgrow="ALWAYS">
@@ -125,33 +70,89 @@
         </VBox>
     </HBox>
 
-    <ScrollPane fx:id="monitoringViewport" styleClass="monitoring-viewport" VBox.vgrow="ALWAYS"
-                fitToWidth="true" fitToHeight="true" hbarPolicy="NEVER" minHeight="0"
-                accessibleText="Preview and monitoring metrics">
-        <HBox spacing="14">
-            <VBox styleClass="panel,camera-panel" spacing="12" prefWidth="555" minWidth="300" HBox.hgrow="ALWAYS">
-                <HBox alignment="CENTER_LEFT">
-                    <Label text="Input preview" styleClass="section-title"/>
-                    <Region HBox.hgrow="ALWAYS"/>
-                    <Label fx:id="previewSource" text="Webcam" styleClass="muted"/>
-                </HBox>
-                <StackPane fx:id="previewPane" styleClass="preview" minHeight="120" prefHeight="350" VBox.vgrow="ALWAYS">
-                    <ImageView fx:id="preview" managed="false" preserveRatio="true" smooth="true" accessibleText="Monitoring input preview"/>
-                    <PoseOverlay fx:id="poseOverlay"/>
-                    <Label fx:id="previewPlaceholder" styleClass="preview-placeholder"/>
-                </StackPane>
-                <HBox alignment="CENTER_LEFT" spacing="8">
-                    <Label fx:id="faceStatus" styleClass="muted" wrapText="true"/>
-                    <Region HBox.hgrow="ALWAYS"/>
-                    <Label fx:id="landmarkCount" styleClass="landmark-count"/>
-                </HBox>
-                <Label fx:id="activeVisionProvider" styleClass="muted" wrapText="true"/>
-                <HBox fx:id="overlayLegend" visible="false" managed="false"/>
-                <Label fx:id="errorMessage" styleClass="error-message" visible="false" wrapText="true"
-                       maxWidth="Infinity" minHeight="-Infinity"/>
-            </VBox>
+    <HBox spacing="14" minHeight="0" VBox.vgrow="ALWAYS">
+        <VBox fx:id="cameraPanel" styleClass="panel,camera-panel" spacing="12" prefWidth="555" minWidth="300" HBox.hgrow="ALWAYS">
+            <HBox alignment="CENTER_LEFT">
+                <Label text="Input preview" styleClass="section-title"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Label fx:id="previewSource" text="Webcam" styleClass="muted"/>
+            </HBox>
+            <StackPane fx:id="previewPane" styleClass="preview" minHeight="0" prefHeight="350" VBox.vgrow="ALWAYS">
+                <ImageView fx:id="preview" managed="false" preserveRatio="true" smooth="true" accessibleText="Monitoring input preview"/>
+                <PoseOverlay fx:id="poseOverlay"/>
+                <Label fx:id="previewPlaceholder" styleClass="preview-placeholder"/>
+            </StackPane>
+            <HBox alignment="CENTER_LEFT" spacing="8">
+                <Label fx:id="faceStatus" styleClass="muted" wrapText="true"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Label fx:id="landmarkCount" styleClass="landmark-count"/>
+            </HBox>
+            <Label fx:id="activeVisionProvider" styleClass="muted" wrapText="true"/>
+        <HBox fx:id="overlayLegend" visible="false" managed="false"/>
+            <Label fx:id="errorMessage" styleClass="error-message" visible="false" wrapText="true"
+                   maxWidth="Infinity" minHeight="-Infinity"/>
+        </VBox>
 
-            <VBox styleClass="telemetry" spacing="14" prefWidth="488" minWidth="398" HBox.hgrow="ALWAYS">
+        <ScrollPane fx:id="telemetryScroll" styleClass="monitoring-viewport" HBox.hgrow="ALWAYS"
+                    fitToWidth="true" hbarPolicy="NEVER" minHeight="0" minWidth="410" prefWidth="488"
+                    accessibleText="Settings and monitoring metrics">
+            <VBox styleClass="telemetry" spacing="14">
+                <VBox fx:id="settingsPanel" styleClass="panel,preferences" visible="false" spacing="8">
+                    <FlowPane hgap="9" vgap="7" alignment="CENTER_LEFT">
+                        <CheckBox fx:id="landmarkOverlay" text="Show landmarks" selected="true"/>
+                        <CheckBox fx:id="mouthOverlay" text="Mouth points"/>
+                        <CheckBox fx:id="showGraph" text="Show analytics chart" selected="true"/>
+                        <CheckBox fx:id="audibleWarnings" text="Audible warnings" selected="true"/>
+                        <Label text="Alarm volume" styleClass="muted"/>
+                        <Slider fx:id="volume" min="0" max="100" value="65" prefWidth="110" blockIncrement="5"
+                                accessibleText="Alarm volume"/>
+                        <Label fx:id="volumeValue" minWidth="34" styleClass="volume-value"/>
+                    </FlowPane>
+                    <FlowPane hgap="9" vgap="7">
+                        <Label text="Thresholds" styleClass="muted"/>
+                        <ChoiceBox fx:id="thresholdMode" accessibleText="Threshold mode"/>
+                        <Label text="Close" styleClass="muted"/>
+                        <TextField fx:id="manualClose" prefColumnCount="5" accessibleText="Base closure threshold"/>
+                        <Label text="Reopen" styleClass="muted"/>
+                        <TextField fx:id="manualReopen" prefColumnCount="5" accessibleText="Base reopening threshold"/>
+                        <Label fx:id="sensitivityValue" text="Sensitivity 0%" styleClass="muted"/>
+                        <Slider fx:id="sensitivity" min="-25" max="25" value="0" prefWidth="100" blockIncrement="1"
+                                accessibleText="Detection sensitivity"/>
+                    </FlowPane>
+                    <FlowPane hgap="9" vgap="7">
+                        <Label text="Caution (ms)" styleClass="muted"/>
+                        <TextField fx:id="cautionDuration" prefColumnCount="6" accessibleText="Caution duration in milliseconds"/>
+                        <Label text="Warning (ms)" styleClass="muted"/>
+                        <TextField fx:id="warningDuration" prefColumnCount="6" accessibleText="Warning duration in milliseconds"/>
+                        <Button fx:id="applyDetection" text="Apply" onAction="#applyDetectionSettings"/>
+                        <Button fx:id="resetDetection" text="Reset detection defaults" onAction="#resetDetectionSettings"/>
+                        <Button text="Head pose settings…" onAction="#showPoseSettings"/>
+                        <Button text="Assessment settings…" onAction="#showAssessmentSettings"/>
+                        <Button fx:id="visionSettingsButton" text="Vision and distraction…" onAction="#showVisionSettings"/>
+                    </FlowPane>
+                    <TitledPane text="Experimental fatigue settings" expanded="false">
+                        <FlowPane hgap="9" vgap="7">
+                            <Label text="MAR open" styleClass="muted"/>
+                            <TextField fx:id="mouthOpenThreshold" prefColumnCount="5" accessibleText="MAR open"/>
+                            <Label text="MAR close" styleClass="muted"/>
+                            <TextField fx:id="mouthCloseThreshold" prefColumnCount="5" accessibleText="MAR close"/>
+                            <Label text="Yawn (ms)" styleClass="muted"/>
+                            <TextField fx:id="yawnDuration" prefColumnCount="5" accessibleText="Yawn (ms)"/>
+                            <Label text="Window (s)" styleClass="muted"/>
+                            <TextField fx:id="rollingWindow" prefColumnCount="5" accessibleText="Window (s)"/>
+                            <Label text="Valid time (s)" styleClass="muted"/>
+                            <TextField fx:id="minimumValid" prefColumnCount="5" accessibleText="Valid time (s)"/>
+                            <Label text="Coverage (%)" styleClass="muted"/>
+                            <TextField fx:id="minimumCoverage" prefColumnCount="5" accessibleText="Coverage (%)"/>
+                        </FlowPane>
+                    </TitledPane>
+                    <Label text="Higher sensitivity detects subtler eye closure and may increase false alerts."
+                           styleClass="muted" wrapText="true"/>
+                    <Label fx:id="settingsState" text="Detection settings are applied." styleClass="muted" wrapText="true"/>
+                    <Label fx:id="settingsMessage" styleClass="muted" wrapText="true" visible="false"
+                           managed="${settingsMessage.visible}"/>
+                    <Label fx:id="audioNote" styleClass="muted" visible="false" managed="${audioNote.visible}" wrapText="true"/>
+                </VBox>
                 <VBox styleClass="panel,metrics-panel" spacing="12">
                     <Label text="Session metrics" styleClass="section-title"/>
                     <GridPane hgap="7" vgap="7">
@@ -256,6 +257,6 @@
                     <EarChart fx:id="earChart" VBox.vgrow="ALWAYS"/>
                 </VBox>
             </VBox>
-        </HBox>
-    </ScrollPane>
+        </ScrollPane>
+    </HBox>
 </VBox>

@@ -1,9 +1,33 @@
 package com.driveralert.model;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import com.driveralert.detection.DrowsinessDetector;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DetectionProfileTest {
+    @ParameterizedTest
+    @EnumSource(DetectionProfile.Mode.class)
+    void identicalBorderlineEarTriggersWarningOnlyAtHigherSensitivity(DetectionProfile.Mode mode) {
+        var defaults = DetectionProfile.defaults().calibrated(.34);
+        var low = defaults.edited(mode, .20, .26, -25, 1000, 2000).effective();
+        var high = defaults.edited(mode, .20, .26, 25, 1000, 2000).effective();
+        var lowDetector = new DrowsinessDetector(low);
+        var highDetector = new DrowsinessDetector(high);
+        for (int time = 0; time <= 2200; time += 100) {
+            double ear = time == 0 ? .50 : .22;
+            var frame = new EyeMetrics(ear, ear, true, time * 1_000_000L);
+            var lowReading = lowDetector.observe(frame, 10);
+            var highReading = highDetector.observe(frame, 10);
+            assertEquals(DriverStatus.MONITORING, lowReading.status());
+            if (time == 2100) {
+                assertEquals(DriverStatus.DROWSINESS_WARNING, highReading.status());
+                assertEquals(1, highReading.warningCount());
+            }
+        }
+    }
     @Test
     void scalesBothThresholdsButRetainsHysteresisAndCustomDurations() {
         var profile = DetectionProfile.defaults().edited(DetectionProfile.Mode.MANUAL, .2, .26, 20, 700, 1_500);
