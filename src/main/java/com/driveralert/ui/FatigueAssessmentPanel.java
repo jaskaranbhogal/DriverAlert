@@ -25,7 +25,7 @@ public final class FatigueAssessmentPanel extends TitledPane {
     private final Map<Indicator, EvidenceRow> rows = new EnumMap<>(Indicator.class);
 
     public FatigueAssessmentPanel() {
-        setText("Fatigue assessment");
+        setText("Assessment details");
         setExpanded(false);
         getStyleClass().add("assessment-panel");
         score.getStyleClass().add("metric-value");
@@ -54,8 +54,6 @@ public final class FatigueAssessmentPanel extends TitledPane {
         var level = assessment.level();
         boolean full = assessment.score().isPresent();
         double points = assessment.score().orElse(0);
-        var title = full ? String.format(Locale.ROOT, "Fatigue assessment · %.1f / 100", points) : "Fatigue assessment";
-        setText(level == AssessmentLevel.IDLE ? title : title + " · " + level.label());
         score.setText(full ? String.format(Locale.ROOT, "%.1f / 100", points) : "Full score unavailable");
         gauge.setVisible(full);
         gauge.setProgress(points / 100);

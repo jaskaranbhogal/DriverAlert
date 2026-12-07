@@ -13,13 +13,13 @@ DriverAlert is a local Java desktop research prototype that tracks observable ey
 - Optional local session history with searchable records, event timelines, historical charts, session comparison and CSV, JSON and HTML exports.
 - Reproducible detector evaluation and native benchmarks, plus an Apple Silicon macOS app-image build.
 
-Tracking requires one frontal face. Eye classification requires two valid eye measurements, and mouth tracking uses the inner-mouth contour. **Settings** controls the landmark overlay, EAR graph visibility, audible warnings, and volume on compatible audio devices.
+Tracking requires one frontal face. Eye classification requires two valid eye measurements, and mouth tracking uses the inner-mouth contour. **Camera settings** controls the landmark overlay, EAR graph visibility, audible warnings, and volume on compatible audio devices.
 
 ![DriverAlert live dashboard from the earlier desktop verification](docs/screenshots/dashboard-idle.png)
 
 ![Synthetic warning display from the earlier dashboard verification](docs/screenshots/dashboard-warning-fixture.png)
 
-Auto vision uses YuNet and Face Mesh V2 when installed, with Haar/LBF available as a fallback. Expand **Distraction indicators** for gaze, phone observations and the experimental score. Use **Settings → Vision and distraction…** while stopped. [Stage 11 vision](docs/stage-11.md) · [Stage 12 distraction](docs/stage-12.md)
+Auto vision uses YuNet and Face Mesh V2 when installed, with Haar/LBF available as a fallback. Expand **Distraction indicators** for gaze, phone observations and the experimental score. Use **Camera settings → Vision and distraction…** while stopped. [Stage 11 vision](docs/stage-11.md) · [Stage 12 distraction](docs/stage-12.md)
 
 ## Requirements
 
@@ -44,13 +44,13 @@ Run the setup and Maven commands from the project root so the app can find `mode
 
 ## Monitoring and fatigue controls
 
-Choose **Open video** and **Play video** to analyze a local recording, or choose **Webcam** and **Start**. While a webcam session is running, use **Calibrate** for a five-second personalized baseline. Open **Settings** to choose threshold mode, sensitivity, and caution or warning duration. **Last summary** opens the completed session's metrics. [Stage 4 guide](docs/stage-4.md)
+Choose **Open video** and **Play video** to analyze a local recording, or choose **Webcam** and **Start**. While a webcam session is running, use **Calibrate** for a five-second personalized baseline. Open **Camera settings** to choose threshold mode, sensitivity, and caution or warning duration. **Last summary** opens the completed session's metrics. [Stage 4 guide](docs/stage-4.md)
 
-The fatigue panel shows current MAR and mouth status, potential yawns, average blink duration, rolling eye closure, and event rates. Rolling metrics use a 60-second window by default and become available after 10 valid seconds with at least 70% coverage. Choose the EAR, MAR, or closure trace from the analytics chart. In **Settings**, enable **Mouth points** or expand **Experimental fatigue settings** to change thresholds and coverage requirements. [Stage 5 guide](docs/stage-5.md)
+The fatigue panel shows current MAR and mouth status, potential yawns, average blink duration, rolling eye closure, and event rates. Rolling metrics use a 60-second window by default and become available after 10 valid seconds with at least 70% coverage. Choose the EAR, MAR, or closure trace from the analytics chart. In **Camera settings**, enable **Mouth points** or expand **Experimental fatigue settings** to change thresholds and coverage requirements. [Stage 5 guide](docs/stage-5.md)
 
-Expand **Head pose** for relative angles, tracking quality, orientation and neutral calibration. Choose **Head pose** in the chart selector for pitch, yaw and roll. **Settings → Head pose settings…** enables the axes and changes the experimental thresholds. [Stage 6 guide](docs/stage-6.md)
+Expand **Head pose** for relative angles, tracking quality, orientation and neutral calibration. Choose **Head pose** in the chart selector for pitch, yaw and roll. **Camera settings → Head pose settings…** enables the axes and changes the experimental thresholds. [Stage 6 guide](docs/stage-6.md)
 
-Expand **Fatigue assessment** to see the score or partial range, supporting evidence, and available weight. Select **Fatigue score** for the history trace, or open **Settings → Assessment settings…** to change scoring and combined notifications. [Stage 7 guide](docs/stage-7.md)
+Expand **Assessment details** to see the score or partial range, supporting evidence, and available weight. Select **Fatigue score** for the history trace, or open **Camera settings → Assessment settings…** to change scoring and combined notifications. [Stage 7 guide](docs/stage-7.md)
 
 ## History, reports and research
 
@@ -70,10 +70,10 @@ Run `./scripts/package-macos.sh` with an arm64 JDK 25 to create `target/package/
 ## Verify with a webcam
 
 1. On macOS, open **System Settings → Privacy & Security → Camera**. If prompted when first starting monitoring, grant access to the terminal or IDE that launched the app. After granting access, click **Start** again. Relaunch the terminal or IDE if macOS asks.
-2. Launch the app and click **Start**. Confirm that Camera shows **Connected**, the preview moves, and **FPS** becomes a positive number.
-3. Face the camera in good light. Confirm that one face box appears, **Landmarks** reaches **68**, and the eye points are highlighted in amber. Open **Settings** and clear **Show landmarks** and confirm the points disappear while the face box and landmark count remain.
+2. Launch the app and click **Start**. Confirm that **Camera connected** appears, the preview moves, and **Frame rate** becomes a positive number.
+3. Face the camera in good light. Confirm that one face box appears, the landmark badge reports the active provider’s point count, and the eye points are highlighted in amber. Open **Camera settings** and clear **Show landmarks** and confirm the points disappear while the face box and landmark count remain.
 4. Move out of view, then have two people enter the frame. Confirm that tracking becomes unavailable and the landmark count drops to zero in both cases. Return to one visible face to confirm tracking recovers.
-5. Click **Stop**. Confirm that the preview clears, Camera shows **Disconnected**, and the webcam indicator turns off. Start again and confirm the preview resumes. Close the window while streaming and verify the camera indicator turns off again.
+5. Click **Stop**. Confirm that the preview shows **Camera on standby** and the webcam indicator turns off. Start again and confirm the preview resumes. Close the window while streaming and verify the camera indicator turns off again.
 
 Run the webcam and audio acceptance checklist on a Mac while seated and stationary. The default thresholds are experimental and use one second for caution and two seconds for warning. [Hardware acceptance checklist](docs/dashboard.md#hardware-acceptance-on-macos)
 

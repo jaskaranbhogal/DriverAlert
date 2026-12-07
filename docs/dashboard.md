@@ -1,12 +1,12 @@
 # DriverAlert dashboard
 
-DriverAlert presents the input preview and tracking information beside session metrics, fatigue indicators, and a selectable 45-second analytics chart. The driver status panel uses text and color. Green indicates that no prolonged closure was detected, amber calls out caution, red indicates a prolonged closure warning or a monitoring error, and gray covers idle and unavailable tracking. Warnings leave the webcam preview visible while frames are available.
+Live monitoring places the input preview beside the fatigue, distraction, and head pose cards. Session metrics and the selectable 15-second live chart sit underneath. The status banner uses green for monitoring, amber for caution, red for a critical eye-closure warning, and blue when the source is unavailable. Warnings leave the preview visible while frames are available.
 
 ## Dashboard and settings
 
-The header shows the driver and camera states, with Start, Stop, and Settings controls. The preview preserves the webcam image's aspect ratio. The window opens at 1100 × 670 and supports a compact layout down to 850 × 620. `fxml/dashboard.fxml` defines the controls and card layout. `css/styles.css` defines the surface, text, focus, and status treatments, including compact spacing.
+The Live monitoring header shows the source state and Start and Stop controls. The camera card stays in place while the telemetry cards or lower chart scroll. The preview preserves the source aspect ratio. The app opens at a scene size of 1200 × 850 and supports a minimum window size of 850 × 620.
 
-Settings take effect during the current session. They are kept in memory for the lifetime of the window.
+Camera settings keeps the source preview visible while the input and calibration controls scroll. The active EAR thresholds come from the monitoring service. Draft detection edits show an unapplied status until Apply succeeds. Settings are kept in memory for the lifetime of the window.
 
 | Control | Effect |
 | --- | --- |
@@ -75,7 +75,7 @@ Perform every physical check while seated and stationary. Grant camera access to
 
 ## Stage 4 controls
 
-The source row selects a webcam or a local clip, controls calibration, and opens the latest completed summary. The original settings and dashboard remain available. Detection settings take effect on Apply, can be reset, and share a validation path with calibration. The threshold display shows the effective close and reopen EAR values and the baseline when automatic mode is active. A closure threshold change clears the previous graph trace. Recorded charts use media time. Settings and metrics scroll together in the right column while the full input preview stays in view. The settings panel shows whether detection edits are pending. Higher sensitivity detects subtler eye closure and may increase false alerts. [Stage 4 controls and verification](stage-4.md)
+The source row selects a webcam or a local clip, controls calibration, and opens the latest completed summary. The original settings and dashboard remain available. Detection settings take effect on Apply, can be reset, and share a validation path with calibration. The threshold display shows the effective close and reopen EAR values and the baseline when automatic mode is active. A closure threshold change clears the previous graph trace. Recorded charts use media time. Higher sensitivity detects subtler eye closure and may increase false alerts. [Stage 4 controls and verification](stage-4.md)
 
 ## Stage 5 controls
 
@@ -83,8 +83,8 @@ Use the chart selector to switch between EAR, MAR and rolling eye closure. MAR s
 
 ## Stage 6 controls
 
-Expand **Head pose** for angles, current orientation, fit quality, session counters, and neutral webcam calibration. Select **Head pose** from the analytics dropdown for the three signed angle traces. **Settings → Head pose settings…** configures the experimental thresholds and projected preview axes. **Last summary** adds coverage, sustained orientations and completed potential nods. [Stage 6 controls and semantics](stage-6.md)
+Expand **Head pose** for angles, current orientation, fit quality, session counters, and neutral webcam calibration. Select **Head pose** from the analytics dropdown for the three signed angle traces. **Camera settings → Head pose settings…** configures the experimental thresholds and projected preview axes. **Last summary** adds coverage, sustained orientations and completed potential nods. [Stage 6 controls and semantics](stage-6.md)
 
 ## Stage 7 controls
 
-Expand **Fatigue assessment** to see the experimental score, evidence coverage, per-indicator bars, and current explanations. When an enabled channel is unavailable, the gauge is hidden and the panel shows the possible score range. Choose **Fatigue score** from the chart selector. **Settings → Assessment settings…** edits weights, coverage, transition delays and optional combined audio. Existing volume and mute controls apply to both sound types. The driver warning remains in the status banner, and orientation remains in **Head pose**. [Stage 7 dashboard and session semantics](stage-7.md)
+Expand **Assessment details** to see the experimental score, evidence coverage, per-indicator bars, and current explanations. When an enabled channel is unavailable, the gauge is hidden and the panel shows the possible score range. Choose **Fatigue score** from the chart selector. **Camera settings → Assessment settings…** edits weights, coverage, transition delays and optional combined audio. Existing volume and mute controls apply to both sound types. The driver warning remains in the status banner, and orientation remains in **Head pose**. [Stage 7 dashboard and session semantics](stage-7.md)

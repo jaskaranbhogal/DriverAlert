@@ -77,7 +77,8 @@ final class HistoricalChart extends VBox {
         details.setWrapText(true);
         details.getStyleClass().add("muted");
         var plot = new Pane(canvas);
-        plot.setMinHeight(100);
+        canvas.setManaged(false);
+        plot.setMinSize(0, 100);
         VBox.setVgrow(plot, Priority.ALWAYS);
         canvas.widthProperty().bind(plot.widthProperty());
         canvas.heightProperty().bind(plot.heightProperty());

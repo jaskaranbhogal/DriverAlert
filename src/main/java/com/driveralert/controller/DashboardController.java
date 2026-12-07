@@ -41,6 +41,7 @@ import javafx.animation.AnimationTimer;
 import javafx.beans.binding.Bindings;
 import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
@@ -51,13 +52,19 @@ import javafx.util.StringConverter;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.control.ToggleButton;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
 import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+
+import static com.driveralert.ui.WorkspaceCards.*;
 
 import static com.driveralert.ui.DashboardReadings.UNAVAILABLE;
 
@@ -69,6 +76,11 @@ public final class DashboardController implements AutoCloseable {
     private static final String SCORE = "Fatigue score";
     private static final String DISTRACTION = "Distraction score";
     private static final String PHONE = "Phone confidence";
+    private static final PseudoClass AVAILABLE = PseudoClass.getPseudoClass("available");
+    private static final PseudoClass UNAVAILABLE_SOURCE = PseudoClass.getPseudoClass("unavailable");
+    private static final PseudoClass PENDING = PseudoClass.getPseudoClass("pending");
+    private static final PseudoClass CAUTION = PseudoClass.getPseudoClass("caution");
+    private static final PseudoClass CRITICAL = PseudoClass.getPseudoClass("critical");
     private static final long CHART_INTERVAL = TimeUnit.MILLISECONDS.toNanos(100);
 
     @FXML private Pane dashboard;
@@ -79,7 +91,6 @@ public final class DashboardController implements AutoCloseable {
     @FXML private Label previewPlaceholder;
     @FXML private Button startButton;
     @FXML private Button stopButton;
-    @FXML private ToggleButton settingsButton;
     @FXML private Pane settingsPanel;
     @FXML private CheckBox landmarkOverlay;
     @FXML private CheckBox audibleWarnings;
@@ -88,7 +99,6 @@ public final class DashboardController implements AutoCloseable {
     @FXML private Label volumeValue;
     @FXML private Label audioNote;
     @FXML private Label headerStatus;
-    @FXML private Label cameraStatus;
     @FXML private Pane statusPanel;
     @FXML private Label detectionStatus;
     @FXML private Label statusDetail;
@@ -96,11 +106,11 @@ public final class DashboardController implements AutoCloseable {
     @FXML private Label landmarkCount;
     @FXML private Label processingFps;
     @FXML private Label errorMessage;
-    @FXML private Label averageEar;
-    @FXML private Label leftEar;
-    @FXML private Label rightEar;
+    private final Label averageEar = text(UNAVAILABLE, "muted");
+    private final Label leftEar = text(UNAVAILABLE, "muted");
+    private final Label rightEar = text(UNAVAILABLE, "muted");
     @FXML private Label blinkCount;
-    @FXML private Label closureTime;
+    private final Label closureTime = text(UNAVAILABLE, "muted");
     @FXML private Label warningCount;
     @FXML private Label sessionDuration;
     @FXML private Pane graphPanel;
@@ -141,9 +151,8 @@ public final class DashboardController implements AutoCloseable {
     @FXML private Button summaryButton;
     @FXML private Button applyDetection;
     @FXML private Button resetDetection;
-    @FXML private Label sourceChip;
     @FXML private Label previewSource;
-    @FXML private Label inputName;
+    private final Label inputName = text(UNAVAILABLE, "muted");
     @FXML private Label activeThresholds;
     @FXML private Label calibrationMessage;
     @FXML private Label sensitivityValue;
@@ -157,6 +166,30 @@ public final class DashboardController implements AutoCloseable {
     @FXML private TextField cautionDuration;
     @FXML private TextField warningDuration;
     @FXML private Slider sensitivity;
+
+    @FXML private Pane assessmentCard;
+    @FXML private Label scoreHeading;
+    @FXML private Label scoreState;
+    @FXML private Label scoreValue;
+    @FXML private Label scoreDetail;
+    @FXML private ProgressBar scoreGauge;
+    @FXML private Pane previewEmpty;
+    @FXML private Pane previewReadouts;
+    @FXML private Label previewHint;
+    @FXML private Label cameraBadge;
+    @FXML private Label previewFps;
+    @FXML private Label chartContext;
+
+    private final EarChart researchChart = new EarChart();
+    private final Label eyeCoverage = text(UNAVAILABLE, "muted");
+    private final Label mouthCoverage = text(UNAVAILABLE, "muted");
+    private final Label settingsProfile = text("", "muted");
+    private final Label settingsClose = text(UNAVAILABLE, "metric-value");
+    private final Label settingsReopen = text(UNAVAILABLE, "metric-value");
+    private final Label researchDistraction = text("", "muted");
+    private final Label researchPose = text("", "muted");
+    private final Label researchFatigue = text("", "muted");
+    private final Label researchThresholds = text("", "meta");
 
     private DetectionProfile displayedProfile;
     private FatigueSettings displayedFatigueSettings;
@@ -204,42 +237,23 @@ public final class DashboardController implements AutoCloseable {
 
     @FXML
     private void initialize() {
-        // Keep the fitted image out of layout so its size does not establish the pane's minimum.
-        preview.fitWidthProperty().bind(previewPane.widthProperty());
-        preview.fitHeightProperty().bind(previewPane.heightProperty());
-        preview.layoutXProperty().bind(Bindings.createDoubleBinding(
-                () -> (previewPane.getWidth() - preview.getLayoutBounds().getWidth()) / 2,
-                previewPane.widthProperty(), preview.layoutBoundsProperty()));
-        preview.layoutYProperty().bind(Bindings.createDoubleBinding(
-                () -> (previewPane.getHeight() - preview.getLayoutBounds().getHeight()) / 2,
-                previewPane.heightProperty(), preview.layoutBoundsProperty()));
+        fitPreview(preview, previewPane);
         errorMessage.managedProperty().bind(errorMessage.visibleProperty());
         calibrateButton.setTooltip(new javafx.scene.control.Tooltip(
                 "Face the camera and keep your eyes naturally open for five seconds."));
         chartSeries.setTooltip(new javafx.scene.control.Tooltip(
                 "Choose EAR, mouth opening, rolling eye closure, head pose or experimental fatigue score."));
-        settingsButton.setTooltip(new javafx.scene.control.Tooltip(
-                "Adjust overlays, alerts and experimental thresholds."));
         summaryButton.setTooltip(new javafx.scene.control.Tooltip(
                 "Review the latest completed session. Save it from Session history."));
-        settingsPanel.visibleProperty().bind(settingsButton.selectedProperty());
-        settingsPanel.managedProperty().bind(settingsPanel.visibleProperty());
-        settingsButton.selectedProperty().addListener((observable, previous, open) -> {
-            if (open) {
-                telemetryScroll.setVvalue(0);
-            }
-        });
-        cameraPanel.addEventHandler(ScrollEvent.SCROLL, event -> {
-            double travel = telemetryScroll.getContent().getLayoutBounds().getHeight()
-                    - telemetryScroll.getViewportBounds().getHeight();
-            if (travel > 0 && event.getDeltaY() != 0 && !event.isControlDown()) {
-                telemetryScroll.setVvalue(Math.clamp(telemetryScroll.getVvalue() - event.getDeltaY() / travel, 0, 1));
-                event.consume();
-            }
-        });
-        var compact = PseudoClass.getPseudoClass("compact");
-        dashboard.heightProperty().addListener((observable, previous, height) ->
-                dashboard.pseudoClassStateChanged(compact, height.doubleValue() < 650));
+        previewEmpty.visibleProperty().bind(preview.imageProperty().isNull());
+        previewReadouts.visibleProperty().bind(preview.imageProperty().isNotNull());
+        previewFps.textProperty().bind(processingFps.textProperty());
+        previewPane.prefHeightProperty().bind(Bindings.createDoubleBinding(
+                () -> Math.clamp(Math.min(previewPane.getWidth() * .50, dashboard.getHeight() * .38), 170, 425),
+                previewPane.widthProperty(), dashboard.heightProperty()));
+        scrollAlongside(cameraPanel, telemetryScroll);
+        earChart.setWindowSeconds(15);
+        researchChart.setWindowSeconds(15);
         graphPanel.visibleProperty().bind(showGraph.selectedProperty());
         graphPanel.managedProperty().bind(graphPanel.visibleProperty());
         showGraph.selectedProperty().addListener((observable, previous, selected) -> chartUpdatedAt = null);
@@ -295,6 +309,110 @@ public final class DashboardController implements AutoCloseable {
         timer.start();
     }
 
+    public ScrollPane researchPage() {
+        researchChart.setPrefHeight(240);
+        var indicators = metrics(metric("Rolling eye closure", copy(rollingClosure)),
+                metric("Avg. blink", copy(averageBlink)), metric("Eye coverage", eyeCoverage),
+                metric("Mouth coverage", mouthCoverage));
+        var fatigue = card("Fatigue evaluation", researchFatigue,
+                metrics(metric("Avg. EAR", averageEar), metric("Left EAR", leftEar),
+                        metric("Right EAR", rightEar), metric("Eye closure", closureTime)));
+        var context = card("Tracking context", copy(inputName), copy(activeVisionProvider),
+                researchDistraction, researchPose);
+        return page(header("Research & evaluation", "Inspect eye closure, fatigue indicators and tracking coverage."),
+                indicators, card("Eye aspect ratio", researchThresholds, researchChart), columns(50, fatigue, context),
+                card("Evaluation methods", text("The evaluation runner compares timestamped annotations with observed events. "
+                        + "See docs/evaluation.md for recording conditions, commands and interpretation.", "muted")));
+    }
+
+    public VBox cameraSettingsPage() {
+        var settingsPreview = new ImageView();
+        settingsPreview.setAccessibleText("Current camera or recording preview");
+        settingsPreview.imageProperty().bind(preview.imageProperty());
+        var noPreview = copy(previewPlaceholder);
+        noPreview.getStyleClass().add("preview-placeholder");
+        noPreview.visibleProperty().bind(settingsPreview.imageProperty().isNull());
+        var previewFrame = new StackPane(settingsPreview, noPreview);
+        previewFrame.getStyleClass().add("preview");
+        previewFrame.setMinHeight(160);
+        previewFrame.prefHeightProperty().bind(Bindings.createDoubleBinding(
+                () -> Math.clamp(previewFrame.getWidth() * .69, 160, 320), previewFrame.widthProperty()));
+        fitPreview(settingsPreview, previewFrame);
+
+        var input = card("Video input", text("Choose the webcam or a recording.", "muted"),
+                new FlowPane(7, 6, linkedButton(webcamButton), linkedButton(videoButton)), copy(inputName));
+        var calibrate = linkedButton(calibrateButton);
+        var cancel = linkedButton(cancelCalibration);
+        cancel.visibleProperty().bind(cancelCalibration.visibleProperty());
+        cancel.managedProperty().bind(cancel.visibleProperty());
+        var calibrationProgress = new ProgressBar();
+        calibrationProgress.setAccessibleText(calibrationBar.getAccessibleText());
+        calibrationProgress.progressProperty().bind(calibrationBar.progressProperty());
+        calibrationProgress.visibleProperty().bind(calibrationBar.visibleProperty());
+        calibrationProgress.managedProperty().bind(calibrationProgress.visibleProperty());
+        var calibration = card("Eye closure calibration", settingsProfile,
+                metrics(metric("Close threshold", settingsClose), metric("Reopen threshold", settingsReopen)),
+                new FlowPane(7, 6, calibrate, cancel), calibrationProgress, copy(calibrationMessage));
+        var sourcePreview = card("Source preview", previewFrame, copy(previewSource), copy(processingFps));
+        sourcePreview.setId("settingsSourcePreview");
+        var scroll = new ScrollPane(new VBox(12, input, calibration, card("Monitoring settings", settingsPanel)));
+        scroll.setId("cameraSettingsScroll");
+        scroll.setAccessibleText("Input, calibration and monitoring settings");
+        scroll.getStyleClass().add("monitoring-viewport");
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setFitToWidth(true);
+        scroll.setMinSize(0, 0);
+        var columns = columns(60, scroll, sourcePreview);
+        GridPane.setFillHeight(scroll, true);
+        GridPane.setVgrow(scroll, Priority.ALWAYS);
+        var page = new VBox(12, header("Camera settings", "Choose an input and review the active calibration profile."), columns);
+        page.getStyleClass().add("workspace-page");
+        page.setMinSize(0, 0);
+        VBox.setVgrow(columns, Priority.ALWAYS);
+        scrollAlongside(sourcePreview, scroll);
+        return page;
+    }
+
+    private static void scrollAlongside(Node pinned, ScrollPane scroll) {
+        pinned.addEventHandler(ScrollEvent.SCROLL, event -> {
+            double travel = scroll.getContent().getLayoutBounds().getHeight() - scroll.getViewportBounds().getHeight();
+            if (travel > 0 && event.getDeltaY() != 0 && !event.isControlDown()) {
+                scroll.setVvalue(Math.clamp(scroll.getVvalue() - event.getDeltaY() / travel, 0, 1));
+                event.consume();
+            }
+        });
+    }
+
+    private static void fitPreview(ImageView image, Pane frame) {
+        image.setManaged(false);
+        image.setPreserveRatio(true);
+        image.setSmooth(true);
+        image.fitWidthProperty().bind(frame.widthProperty());
+        image.fitHeightProperty().bind(frame.heightProperty());
+        image.layoutXProperty().bind(Bindings.createDoubleBinding(
+                () -> (frame.getWidth() - image.getLayoutBounds().getWidth()) / 2,
+                frame.widthProperty(), image.layoutBoundsProperty()));
+        image.layoutYProperty().bind(Bindings.createDoubleBinding(
+                () -> (frame.getHeight() - image.getLayoutBounds().getHeight()) / 2,
+                frame.heightProperty(), image.layoutBoundsProperty()));
+    }
+
+    private static Label copy(Label source) {
+        var label = text("", "muted");
+        label.textProperty().bind(source.textProperty());
+        label.visibleProperty().bind(source.textProperty().isNotEmpty());
+        label.managedProperty().bind(label.visibleProperty());
+        return label;
+    }
+
+    private static Button linkedButton(Button source) {
+        var button = new Button();
+        button.textProperty().bind(source.textProperty());
+        button.disableProperty().bind(source.disableProperty());
+        button.setOnAction(event -> source.fire());
+        return button;
+    }
+
     @FXML
     private void startMonitoring() {
         long requestedAt = System.nanoTime();
@@ -325,7 +443,7 @@ public final class DashboardController implements AutoCloseable {
         chooser.getExtensionFilters().setAll(
                 new FileChooser.ExtensionFilter("Video files", "*.mp4", "*.mov", "*.mkv", "*.avi", "*.webm", "*.m4v"),
                 new FileChooser.ExtensionFilter("All files", "*.*"));
-        var chosen = chooser.showOpenDialog(dashboard.getScene().getWindow());
+        var chosen = chooser.showOpenDialog(workspaceWindow());
         if (chosen != null) {
             openVideo(chosen.toPath());
         }
@@ -362,7 +480,7 @@ public final class DashboardController implements AutoCloseable {
                     manual ? Double.parseDouble(manualReopen.getText().trim()) : 0,
                     (int) Math.round(sensitivity.getValue()), Long.parseLong(cautionDuration.getText().trim()),
                     Long.parseLong(warningDuration.getText().trim())), fatigue);
-            settingsState.setText("Detection settings are applied.");
+            setSettingsPending(false);
             settingsMessage.setVisible(false);
             refresh();
             return;
@@ -383,7 +501,7 @@ public final class DashboardController implements AutoCloseable {
         monitoring.configure(defaults, FatigueSettings.defaults());
         displayedProfile = null;
         displayedFatigueSettings = null;
-        settingsState.setText("Detection settings are applied.");
+        setSettingsPending(false);
         settingsMessage.setText("Detection defaults restored.");
         settingsMessage.setVisible(true);
         refresh();
@@ -391,17 +509,22 @@ public final class DashboardController implements AutoCloseable {
 
     @FXML
     private void showPoseSettings() {
-        PoseSettingsDialog.show(dashboard.getScene().getWindow(), monitoring);
+        PoseSettingsDialog.show(workspaceWindow(), monitoring);
     }
 
     @FXML
     private void showVisionSettings() {
-        VisionSettingsDialog.show(dashboard.getScene().getWindow(), monitoring);
+        VisionSettingsDialog.show(workspaceWindow(), monitoring);
     }
 
     @FXML
     private void showAssessmentSettings() {
-        AssessmentSettingsDialog.show(dashboard.getScene().getWindow(), monitoring);
+        AssessmentSettingsDialog.show(workspaceWindow(), monitoring);
+    }
+
+    private javafx.stage.Window workspaceWindow() {
+        var scene = dashboard.getScene();
+        return (scene == null ? settingsPanel.getScene() : scene).getWindow();
     }
 
     @FXML
@@ -437,9 +560,15 @@ public final class DashboardController implements AutoCloseable {
 
     private void markSettingsEdited() {
         if (!loadingSettings) {
-            settingsState.setText("Unapplied changes. Select Apply to update detection.");
+            setSettingsPending(true);
             settingsMessage.setVisible(false);
         }
+    }
+
+    private void setSettingsPending(boolean pending) {
+        settingsState.setText(pending ? "Unapplied changes. Select Apply to update detection."
+                : "Detection settings are applied.");
+        settingsState.pseudoClassStateChanged(PENDING, pending);
     }
 
     private static double number(TextField field) {
@@ -493,8 +622,11 @@ public final class DashboardController implements AutoCloseable {
             renderSnapshot(snapshot, detection, stale, detectionStale);
             posePanel.update(pose, running, snapshot.source().isVideo());
             assessmentPanel.update(currentAssessment);
+            renderScore(displayedStatus);
+            researchPose.setText(posePanel.getText());
             var vision = snapshot.visionAt(now);
             distractionPanel.show(vision, currentDistraction, running, snapshot.source().isVideo());
+            researchDistraction.setText(distractionPanel.getText());
             activeVisionProvider.setText(vision.active() == null ? ""
                     : vision.active() == com.driveralert.model.VisionSettings.Provider.MODERN
                     ? "Vision · YuNet / Face Mesh" : "Vision · Haar / LBF");
@@ -627,11 +759,14 @@ public final class DashboardController implements AutoCloseable {
         scoreHistory.expire(chartTime);
         distractionHistory.expire(chartTime);
         phoneHistory.expire(chartTime);
+        researchChart.updateThresholds(history, chartTime, detection.settings().closureThreshold(),
+                detection.settings().reopeningThreshold());
         if (!showGraph.isSelected()) {
             return;
         }
         String series = chartSeries.getValue();
-        earChart.setAccessibleText(series + " over the last 45 seconds");
+        earChart.setAccessibleText(series + " over the last 15 seconds");
+        chartContext.setText(series.toUpperCase(Locale.ROOT) + "  /  LAST 15 SECONDS");
         chartLabel.setText(switch (series) {
             case MAR -> "MAR";
             case CLOSURE -> "Closure %";
@@ -671,6 +806,9 @@ public final class DashboardController implements AutoCloseable {
             case POSSIBLE_YAWN -> "Possible yawn";
             case UNAVAILABLE -> "Mouth unavailable";
         } : "Mouth unavailable");
+        mouthStatus.pseudoClassStateChanged(AVAILABLE, mouthValid);
+        eyeCoverage.setText(DashboardReadings.metric(live, fatigue.eyeCoverage() * 100, "%.0f%%"));
+        mouthCoverage.setText(DashboardReadings.metric(live, fatigue.mouthCoverage() * 100, "%.0f%%"));
         currentMar.setText(DashboardReadings.ear(mouthValid, mouth.mar()));
         mouthDuration.setText(mouthValid ? mouth.openingMillis() + " ms" : UNAVAILABLE);
         potentialYawns.setText(running ? Integer.toString(mouth.potentialYawns()) : UNAVAILABLE);
@@ -692,11 +830,12 @@ public final class DashboardController implements AutoCloseable {
 
         boolean video = snapshot.source().isVideo();
         renderInputControls(snapshot, running, video);
-        cameraStatus.setText(switch (state) {
-            case IDLE -> video ? "Ready" : "Disconnected";
+        cameraBadge.setText(video ? "RECORDING" : "CAM 01 / LIVE");
+        headerStatus.setText(switch (state) {
+            case IDLE -> video ? "Video ready" : "Monitoring inactive";
             case COMPLETED -> "Completed";
             case STARTING -> stale ? "Startup stalled" : "Starting";
-            case RUNNING -> stale ? "Stream stalled" : video ? "Playing" : "Connected";
+            case RUNNING -> stale ? "Stream stalled" : video ? "Video playing" : "Camera connected";
             case STOPPING -> stale ? "Release stalled" : "Stopping";
             case FAILED -> "Unavailable";
         });
@@ -707,18 +846,22 @@ public final class DashboardController implements AutoCloseable {
         processingFps.setText(DashboardReadings.fps(live, snapshot.fps()));
 
         Status status = DashboardReadings.status(state, detection.status(), stale);
+        if (stale || status == Status.ERROR) {
+            status = video ? Status.VIDEO_UNAVAILABLE : Status.CAMERA_UNAVAILABLE;
+        }
         if (status != displayedStatus) {
             if (displayedStatus != null) {
                 statusPanel.getStyleClass().remove(displayedStatus.style);
-                headerStatus.getStyleClass().remove(displayedStatus.style);
             }
             statusPanel.getStyleClass().add(status.style);
-            headerStatus.getStyleClass().add(status.style);
             detectionStatus.setText(status.title);
             statusDetail.setText(status.detail);
-            headerStatus.setText(status == Status.WARNING ? "Warning" : status.title);
             displayedStatus = status;
         }
+
+        headerStatus.pseudoClassStateChanged(AVAILABLE, running && !stale);
+        headerStatus.pseudoClassStateChanged(UNAVAILABLE_SOURCE,
+                status == Status.CAMERA_UNAVAILABLE || status == Status.VIDEO_UNAVAILABLE);
 
         alertStatus = running ? detection.status() : DriverStatus.IDLE;
         updateAlert();
@@ -741,16 +884,45 @@ public final class DashboardController implements AutoCloseable {
         errorMessage.setText(error);
         errorMessage.setVisible(!error.isEmpty());
         previewPlaceholder.setText(switch (state) {
-            case IDLE -> video ? "Choose Play video to analyze this recording" : "Choose Start for webcam monitoring, or open a video";
+            case IDLE -> video ? "Recording ready" : "Camera on standby";
             case COMPLETED -> "Video completed";
             case STARTING -> video ? "Opening video…" : "Opening camera…";
             case STOPPING -> video ? "Closing video…" : "Releasing camera…";
             case FAILED -> video ? "Video unavailable" : "Camera unavailable";
             case RUNNING -> video ? "Waiting for video frames" : "Waiting for camera frames";
         });
+        if (stale) {
+            previewPlaceholder.setText(video ? "Video unavailable" : "Camera unavailable");
+        }
+        previewHint.setText(switch (state) {
+            case IDLE -> video ? "Select Play video to begin analysis." : "Select Start to begin live monitoring.";
+            case COMPLETED -> "Select Replay to analyze the recording again.";
+            case FAILED -> video ? "Check the recording and choose a local video." : "Check the camera connection or choose a recording.";
+            default -> stale ? "Stop monitoring and check the selected source." : "";
+        });
         var overlay = monitoring.visionSettings();
         boolean advancedOverlay = overlay.denseOverlay() || overlay.irisOverlay() || overlay.phoneOverlay();
         renderPreview(stale || detectionStale && advancedOverlay ? null : snapshot.preview());
+    }
+
+    private void renderScore(Status status) {
+        boolean alert = status == Status.CAUTION || status == Status.WARNING;
+        boolean scored = currentAssessment.score().isPresent();
+        scoreHeading.setText(alert ? "Driver alertness" : "Fatigue assessment");
+        scoreState.setText(alert ? status.title.toUpperCase(Locale.ROOT)
+                : scored ? currentAssessment.level().name().replace('_', ' ') : "NO SCORE");
+        scoreValue.setText(alert ? (status == Status.WARNING ? "Drowsiness alert" : "Eye closure detected")
+                : scored ? String.format(Locale.ROOT, "%.1f / 100", currentAssessment.score().getAsDouble())
+                : "Not assessed");
+        scoreDetail.setText(alert ? status.detail : status == Status.IDLE
+                ? "Start monitoring to collect data." : currentAssessment.level().label());
+        scoreGauge.setVisible(!alert && scored);
+        scoreGauge.setProgress(currentAssessment.score().orElse(0) / 100);
+        assessmentCard.pseudoClassStateChanged(CRITICAL, status == Status.WARNING);
+        assessmentCard.pseudoClassStateChanged(CAUTION, status == Status.CAUTION);
+        scoreState.pseudoClassStateChanged(AVAILABLE, !alert && scored);
+        researchFatigue.setText(scored ? String.format(Locale.ROOT, "Fatigue assessment %.1f / 100 · %s",
+                currentAssessment.score().getAsDouble(), currentAssessment.level().label()) : "Fatigue assessment unavailable");
     }
 
     private void renderInputControls(Snapshot snapshot, boolean running, boolean video) {
@@ -770,8 +942,14 @@ public final class DashboardController implements AutoCloseable {
         String startText = video ? (snapshot.state() == State.COMPLETED ? "Replay" : "Play video") : "Start";
         startButton.setText(startText);
         startButton.setAccessibleText(video ? startText : "Start Monitoring");
-        sourceChip.setText(video ? "Video" : "Camera");
-        previewSource.setText(video ? "Recorded video" : "Webcam");
+        previewSource.setText(switch (snapshot.state()) {
+            case RUNNING -> video ? "RECORDED VIDEO" : "LIVE WEBCAM";
+            case FAILED -> "UNAVAILABLE";
+            case STARTING -> "OPENING";
+            case STOPPING -> "STOPPING";
+            case COMPLETED -> "COMPLETE";
+            case IDLE -> "STANDBY";
+        });
         inputName.setText(video ? snapshot.source().path().getFileName().toString() : "Live webcam");
 
         var profile = snapshot.profile();
@@ -788,8 +966,13 @@ public final class DashboardController implements AutoCloseable {
             loadFatigueSettings(fatigueSettings);
         }
         var settings = snapshot.detection().settings();
+        settingsClose.setText(String.format(Locale.ROOT, "%.3f", settings.closureThreshold()));
+        settingsReopen.setText(String.format(Locale.ROOT, "%.3f", settings.reopeningThreshold()));
+        researchThresholds.setText("AVERAGE EAR   /   CLOSE " + settingsClose.getText() + "   /   REOPEN "
+                + settingsReopen.getText());
         String baseline = profile.mode() == Mode.CALIBRATED
                 ? String.format(Locale.ROOT, " · Baseline %.3f", profile.baselineEar()) : "";
+        settingsProfile.setText("Active profile · " + modeLabel(profile.mode()) + baseline);
         activeThresholds.setText(String.format(Locale.ROOT, "Active EAR · %s · Close %.3f · Reopen %.3f%s",
                 modeLabel(profile.mode()), settings.closureThreshold(), settings.reopeningThreshold(), baseline));
 
@@ -807,7 +990,6 @@ public final class DashboardController implements AutoCloseable {
             return;
         }
         shownPreview = frame;
-        previewPlaceholder.setVisible(frame == null);
         if (frame == null) {
             preview.setImage(null);
             return;

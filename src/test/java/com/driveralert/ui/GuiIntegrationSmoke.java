@@ -15,17 +15,20 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Slider;
+import javafx.scene.control.TitledPane;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TableView;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.image.ImageView;
+import javafx.scene.layout.Region;
+import javafx.stage.Window;
 import javafx.stage.Stage;
 
 /** Opt-in graphical integration check using a caller-supplied, generated video fixture. */
 public final class GuiIntegrationSmoke {
-    private record Ui(DriverAlertApp app, Stage stage, TabPane navigation) {}
+    private record Ui(DriverAlertApp app, Stage stage, TabPane navigation, DashboardController dashboard) {}
 
     private GuiIntegrationSmoke() {}
 
@@ -35,25 +38,34 @@ public final class GuiIntegrationSmoke {
         Platform.startup(() -> Platform.setImplicitExit(false));
         Ui ui = null;
         try {
-            ui = fx(() -> open(clip));
+            ui = fx(GuiIntegrationSmoke::open);
             Ui application = ui;
             await(() -> application.stage().getScene().getHeight() < 650, "compact window");
             fx(() -> {
                 snapshot(application.stage().getScene(), destination.resolve("live-idle.png"));
+                application.dashboard().openVideo(clip);
                 liveButton(application, "#startButton").fire();
                 return null;
             });
-            await(() -> preview(application).getImage() != null, "decoded video frame");
+            await(() -> preview(application).getImage() != null, "rendered recording preview");
             fx(() -> {
-                checkSplitLayout(application);
-                application.stage().setWidth(1100);
-                application.stage().setHeight(760);
+                checkPinnedCamera(application);
+                application.stage().setWidth(1200);
+                application.stage().setHeight(880);
                 return null;
             });
-            await(() -> application.stage().getScene().getHeight() > 700, "resized window");
+            await(() -> application.stage().getScene().getWidth() >= 1190, "1200 px window");
+            await(() -> !"—".equals(((Label) live(application).lookup("#processingFps")).getText()), "updated live readings");
             fx(() -> {
-                checkSplitLayout(application);
-                application.navigation().getSelectionModel().select(1);
+                checkPinnedCamera(application);
+                checkChartSeries(application);
+                snapshot(application.stage().getScene(), destination.resolve("live-video-1200.png"));
+                navigate(application, "Research & evaluation");
+                snapshot(application.stage().getScene(), destination.resolve("research-fixture.png"));
+                navigate(application, "Camera settings");
+                snapshot(application.stage().getScene(), destination.resolve("camera-settings.png"));
+                checkSettings(application);
+                navigate(application, "Session history");
                 return null;
             });
             await(() -> !historyButton(application, "Save latest session").isDisabled(), "video EOF and completed session");
@@ -73,11 +85,27 @@ public final class GuiIntegrationSmoke {
                 if (!details.getTabs().get(1).getContent().isVisible()) {
                     throw new IllegalStateException("Timeline did not become visible.");
                 }
-                details.getSelectionModel().select(2);
                 snapshot(application.stage().getScene(), destination.resolve("history-fixture.png"));
-                application.navigation().getSelectionModel().select(2);
-                application.navigation().getSelectionModel().select(3);
-                application.navigation().getSelectionModel().select(0);
+                details.getSelectionModel().select(2);
+                application.stage().setWidth(application.stage().getMinWidth());
+                application.stage().setHeight(application.stage().getMinHeight());
+                return null;
+            });
+            await(() -> application.stage().getScene().getWidth() <= 880, "compact workspace resize");
+            fx(() -> {
+                assertPageFits((ScrollPane) application.navigation().getTabs().get(1).getContent());
+                navigate(application, "Camera settings");
+                var settings = application.navigation().getTabs().get(3).getContent();
+                checkPinnedSettings(settings);
+                ((Button) settings.lookup("#visionSettingsButton")).fire();
+                var visionDialog = Window.getWindows().stream().filter(Window::isShowing)
+                        .filter(window -> window instanceof Stage stage
+                                && "Vision and distraction settings".equals(stage.getTitle()))
+                        .findFirst().orElseThrow(() -> new IllegalStateException("Vision settings did not open."));
+                visionDialog.hide();
+                navigate(application, "About");
+                snapshot(application.stage().getScene(), destination.resolve("about.png"));
+                navigate(application, "Live monitoring");
                 if (liveButton(application, "#startButton").isDisabled()) {
                     throw new IllegalStateException("Replay unavailable after navigation.");
                 }
@@ -93,7 +121,7 @@ public final class GuiIntegrationSmoke {
                 }
                 return null;
             });
-            System.out.println("GUI smoke passed: split layout, image fit, settings, charts, video EOF, history, replay and source switching.");
+            System.out.println("GUI smoke passed: pinned previews at both sizes, sidebar, settings apply/reset, all chart series, history, replay, stop and source switching.");
         } finally {
             if (ui != null) {
                 Ui application = ui;
@@ -107,75 +135,126 @@ public final class GuiIntegrationSmoke {
         }
     }
 
-    private static void checkSplitLayout(Ui ui) {
-        var live = ui.navigation().getTabs().getFirst().getContent();
+    private static void checkPinnedCamera(Ui ui) {
+        var live = live(ui);
         var camera = live.lookup("#cameraPanel");
         var scroll = (ScrollPane) live.lookup("#telemetryScroll");
-        var settings = (ToggleButton) live.lookup("#settingsButton");
-        var image = preview(ui);
-        var scene = ui.stage().getScene();
-        scene.getRoot().layout();
-        var cameraBounds = camera.localToScene(camera.getLayoutBounds());
-        settings.setSelected(true);
-        scene.getRoot().applyCss();
-        scene.getRoot().layout();
+        var details = (TitledPane) live.lookup("#distractionPanel");
+        details.setAnimated(false);
+        details.setExpanded(true);
+        layout(ui.stage().getScene());
+        var position = camera.localToScene(camera.getLayoutBounds());
         scroll.setVvalue(1);
-        scene.getRoot().layout();
-        var pane = live.lookup("#previewPane");
-        var fit = image.getBoundsInParent();
-        var available = pane.getLayoutBounds();
-        if (!cameraBounds.equals(camera.localToScene(camera.getLayoutBounds()))
+        layout(ui.stage().getScene());
+        var fit = preview(ui).getBoundsInParent();
+        var available = live.lookup("#previewPane").getLayoutBounds();
+        var image = preview(ui).getImage();
+        if (!position.equals(camera.localToScene(camera.getLayoutBounds()))
                 || scroll.getContent().getLayoutBounds().getHeight() <= scroll.getViewportBounds().getHeight()
                 || fit.getWidth() <= 0 || fit.getHeight() <= 0
                 || fit.getMinX() < -.5 || fit.getMinY() < -.5
                 || fit.getMaxX() > available.getWidth() + .5 || fit.getMaxY() > available.getHeight() + .5
-                || Math.abs(fit.getWidth() / fit.getHeight() - image.getImage().getWidth() / image.getImage().getHeight()) > .01) {
-            throw new IllegalStateException("Settings or telemetry scrolling moved or clipped the preview. Camera before "
-                    + cameraBounds + ", camera after " + camera.localToScene(camera.getLayoutBounds())
-                    + ", image " + fit + ", preview " + available + ", telemetry height "
-                    + scroll.getContent().getLayoutBounds().getHeight() + ", viewport height "
-                    + scroll.getViewportBounds().getHeight());
+                || Math.abs(fit.getWidth() / fit.getHeight() - image.getWidth() / image.getHeight()) > .01) {
+            throw new IllegalStateException("Telemetry scrolling moved or clipped the camera. Camera before "
+                    + position + ", after " + camera.localToScene(camera.getLayoutBounds())
+                    + ", image " + fit + ", preview " + available
+                    + ", telemetry viewport " + scroll.getViewportBounds());
         }
         scroll.setVvalue(0);
-        var slider = (Slider) live.lookup("#sensitivity");
-        slider.setValue(-25);
-        var active = (Label) live.lookup("#activeThresholds");
-        if (!active.getText().contains("Close 0.200")
-                || !((Label) live.lookup("#settingsState")).getText().contains("Unapplied")) {
-            throw new IllegalStateException("Draft sensitivity was not distinguished from active thresholds.");
-        }
-        liveButton(ui, "#applyDetection").fire();
-        if (!active.getText().contains("Close 0.150")) {
-            throw new IllegalStateException("Applied sensitivity was not reflected in the active EAR threshold.");
-        }
-        liveButton(ui, "#resetDetection").fire();
-        var chart = (ChoiceBox<?>) live.lookup("#chartSeries");
+        details.setExpanded(false);
+        details.setAnimated(true);
+    }
+
+    private static void checkChartSeries(Ui ui) {
+        var chart = (ChoiceBox<?>) live(ui).lookup("#chartSeries");
         if (!chart.getItems().containsAll(List.of("Eye aspect ratio", "Mouth aspect ratio",
-                "Rolling eye closure", "Head pose", "Fatigue score"))) {
+                "Rolling eye closure", "Head pose", "Fatigue score", "Distraction score", "Phone confidence"))) {
             throw new IllegalStateException("Monitoring chart options are missing: " + chart.getItems());
         }
         for (int index = 0; index < chart.getItems().size(); index++) {
             chart.getSelectionModel().select(index);
         }
-        settings.setSelected(false);
+        chart.getSelectionModel().selectFirst();
+    }
+
+    private static void checkPinnedSettings(Node settings) {
+        var scroll = (ScrollPane) settings.lookup("#cameraSettingsScroll");
+        var preview = settings.lookup("#settingsSourcePreview");
+        assertPageFits(scroll);
+        var position = preview.localToScene(preview.getLayoutBounds());
+        scroll.setVvalue(1);
+        layout(settings.getScene());
+        if (settings.getScene().getHeight() < 650
+                && scroll.getContent().getLayoutBounds().getHeight() <= scroll.getViewportBounds().getHeight()) {
+            throw new IllegalStateException("Compact settings did not exercise scrolling.");
+        }
+        if (!position.equals(preview.localToScene(preview.getLayoutBounds()))) {
+            throw new IllegalStateException("Scrolling camera settings moved the source preview.");
+        }
+        scroll.setVvalue(0);
+    }
+
+    private static void checkSettings(Ui ui) {
+        var settings = ui.navigation().getSelectionModel().getSelectedItem().getContent();
+        checkPinnedSettings(settings);
+        var slider = (Slider) settings.lookup("#sensitivity");
+        var state = (Label) settings.lookup("#settingsState");
+        var active = (Label) live(ui).lookup("#activeThresholds");
+        slider.setValue(-25);
+        if (!active.getText().contains("Close 0.200") || !state.getText().contains("Unapplied")) {
+            throw new IllegalStateException("Draft sensitivity changed the active EAR threshold or missed the draft indicator.");
+        }
+        ((Button) settings.lookup("#applyDetection")).fire();
+        if (!active.getText().contains("Close 0.150") || !state.getText().contains("are applied")) {
+            throw new IllegalStateException("Apply did not update the active EAR threshold and applied indicator.");
+        }
+        ((Button) settings.lookup("#resetDetection")).fire();
+        if (!active.getText().contains("Close 0.200") || slider.getValue() != 0 || !state.getText().contains("are applied")) {
+            throw new IllegalStateException("Reset did not restore the active and edited defaults.");
+        }
+    }
+
+    private static Node live(Ui ui) {
+        return ui.navigation().getTabs().getFirst().getContent();
     }
 
     private static ImageView preview(Ui ui) {
-        return (ImageView) ui.navigation().getTabs().getFirst().getContent().lookup("#preview");
+        return (ImageView) live(ui).lookup("#preview");
     }
 
-    private static Ui open(Path clip) throws Exception {
+    private static Ui open() throws Exception {
         var stage = new Stage();
         var app = new DriverAlertApp();
         app.start(stage);
         stage.setWidth(stage.getMinWidth());
         stage.setHeight(stage.getMinHeight());
-        var root = (TabPane) stage.getScene().getRoot();
+        var root = (TabPane) stage.getScene().lookup("#workspacePages");
         var controller = DriverAlertApp.class.getDeclaredField("dashboard");
         controller.setAccessible(true);
         var dashboard = (DashboardController) controller.get(app);
-        dashboard.openVideo(clip);
-        return new Ui(app, stage, root);
+        return new Ui(app, stage, root, dashboard);
+    }
+
+    private static void navigate(Ui ui, String page) {
+        var link = ui.stage().getScene().getRoot().lookupAll(".nav-link").stream()
+                .filter(node -> node instanceof ToggleButton button && page.equals(button.getText()))
+                .map(ToggleButton.class::cast).findFirst().orElseThrow();
+        link.fire();
+        if (!link.isSelected() || !page.equals(ui.navigation().getSelectionModel().getSelectedItem().getText())) {
+            throw new IllegalStateException("Sidebar did not switch to " + page);
+        }
+    }
+
+    private static void assertPageFits(ScrollPane page) {
+        layout(page.getScene());
+        if (page.getContent() instanceof Region content && content.getWidth() > page.getViewportBounds().getWidth() + 2) {
+            throw new IllegalStateException("Workspace page exceeds its viewport width.");
+        }
+    }
+
+    private static void layout(Scene scene) {
+        scene.getRoot().applyCss();
+        scene.getRoot().layout();
     }
 
     private static Button liveButton(Ui ui, String id) {

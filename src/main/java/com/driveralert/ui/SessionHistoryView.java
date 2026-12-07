@@ -48,8 +48,10 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 
+import static com.driveralert.ui.WorkspaceCards.*;
+
 public final class SessionHistoryView extends VBox implements AutoCloseable {
-    private static final DateTimeFormatter LOCAL_DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z", Locale.ROOT);
+    private static final DateTimeFormatter LOCAL_DATE = DateTimeFormatter.ofPattern("dd MMM · HH:mm:ss", Locale.ROOT);
     private final SessionHistoryService storage;
     private final TableView<SessionRecord> table = new TableView<>();
     private final javafx.collections.ObservableList<SessionRecord> records = FXCollections.observableArrayList();
@@ -64,6 +66,13 @@ public final class SessionHistoryView extends VBox implements AutoCloseable {
     private final Button delete = new Button("Delete selected…");
     private final ComboBox<SessionExports.Format> formats = new ComboBox<>();
     private final Button export = new Button("Export…");
+    private final Label duration = muted("—");
+    private final Label alerts = muted("—");
+    private final Label fps = muted("—");
+    private final Label averageBlink = muted("—");
+    private final Label summaryProfile = muted("");
+    private final Label summaryThresholds = muted("");
+    private final Label summaryEvents = muted("");
     private Supplier<SessionRecord> latest = () -> null;
     private int unreadable;
     private volatile boolean closed;
@@ -71,15 +80,14 @@ public final class SessionHistoryView extends VBox implements AutoCloseable {
     public SessionHistoryView() {
         var data = AppData.directory();
         storage = new SessionHistoryService(new JsonSessionRepository(data.resolve("sessions")), data.resolve("auto-save"));
-        setPadding(new Insets(18, 22, 16, 22));
-        setSpacing(9);
-        var heading = new Label("Session history");
-        heading.getStyleClass().add("section-title");
+        setSpacing(12);
+        setMinWidth(0);
+        var heading = header("Session history", "Review past monitoring sessions and their safety events.");
         var privacy = muted("History stays on this device. Saved sessions contain measurements and events.");
         var search = new TextField();
         search.setPromptText("Search date, source, or session ID");
         search.setAccessibleText("Search saved sessions");
-        search.setPrefColumnCount(25);
+        search.setPrefColumnCount(20);
         search.textProperty().addListener((observable, previous, query) -> applySearch(query));
         var reload = button("Refresh", () -> load(""));
         var clear = button("Clear history…", this::clear);
@@ -105,6 +113,8 @@ public final class SessionHistoryView extends VBox implements AutoCloseable {
                 .filter(format -> format != SessionExports.Format.COMPARISON).toList());
         formats.setValue(SessionExports.Format.JSON);
         formats.setAccessibleText("Session export format");
+        formats.setMinWidth(0);
+        formats.setPrefWidth(160);
         formats.setDisable(true);
         export.setDisable(true);
         export.setOnAction(event -> {
@@ -113,11 +123,19 @@ public final class SessionHistoryView extends VBox implements AutoCloseable {
                 chooseExport(formats.getValue(), List.of(session));
             }
         });
-        var detailActions = new FlowPane(8, 6, selection, formats, export);
         details.setCenter(muted("Complete a monitoring session, then use Save latest session."));
         details.getStyleClass().add("history-details");
         VBox.setVgrow(details, Priority.ALWAYS);
-        getChildren().addAll(heading, privacy, automatic, actions, table, detailActions, retention, details, status);
+        var sessions = card("Monitoring sessions", actions, table);
+        table.setPrefHeight(154);
+        var overview = card("Session summary", selection, summaryProfile, summaryThresholds, summaryEvents,
+                new FlowPane(7, 6, formats, export));
+        var events = card("Event log and session details", retention, details);
+        details.setPrefHeight(290);
+        details.setMinWidth(0);
+        getChildren().addAll(heading, metrics(WorkspaceCards.metric("Duration", duration), WorkspaceCards.metric("Safety alerts", alerts),
+                WorkspaceCards.metric("Frame rate", fps), WorkspaceCards.metric("Avg. blink", averageBlink)), columns(65, sessions, overview),
+                events, automatic, privacy, status);
         respond(storage.initialize(), enabled -> {
             automatic.setSelected(enabled);
             automatic.setDisable(false);
@@ -157,17 +175,23 @@ public final class SessionHistoryView extends VBox implements AutoCloseable {
         table.setMinHeight(120);
         table.setAccessibleText("Saved sessions. Select multiple rows to compare.");
         TableColumn<SessionRecord, Instant> date = column("Started", row -> Instant.parse(row.startedAt()), instant -> LOCAL_DATE.format(instant.atZone(ZoneId.systemDefault())));
-        date.setPrefWidth(165);
+        date.setPrefWidth(175);
         table.getColumns().add(date);
         table.getColumns().add(column("Source", row -> row.summary().source(), type -> type == com.driveralert.capture.InputSource.Type.VIDEO ? "Video" : "Webcam"));
         table.getColumns().add(column("Duration", SessionRecord::durationMillis, SessionHistoryView::seconds));
-        table.getColumns().add(column("Avg. score", row -> number(row.summary().assessment().averageScore().orElse(Double.NaN)), SessionHistoryView::decimal));
-        table.getColumns().add(column("Max. score", row -> number(row.summary().assessment().maximumScore().orElse(Double.NaN)), SessionHistoryView::decimal));
-        table.getColumns().add(column("EAR warnings", row -> row.summary().warnings(), Object::toString));
-        table.getColumns().add(column("Combined", row -> row.summary().assessment().combinedNotifications(), Object::toString));
-        table.getColumns().add(column("Yawns", row -> row.summary().fatigue().potentialYawns(), Object::toString));
-        table.getColumns().add(column("Nods", row -> row.summary().pose().potentialNods(), Object::toString));
-        table.getColumns().add(column("Tracking", row -> number(row.summary().trackingCoverage()), SessionHistoryView::percentage));
+        table.getColumns().add(column("Alerts", row -> row.summary().warnings(), Object::toString));
+        var optional = List.of(
+                column("Avg. score", (SessionRecord row) -> number(row.summary().assessment().averageScore().orElse(Double.NaN)),
+                        SessionHistoryView::decimal),
+                column("Max. score", (SessionRecord row) -> number(row.summary().assessment().maximumScore().orElse(Double.NaN)),
+                        SessionHistoryView::decimal),
+                column("Combined", (SessionRecord row) -> row.summary().assessment().combinedNotifications(), Object::toString),
+                column("Yawns", (SessionRecord row) -> row.summary().fatigue().potentialYawns(), Object::toString),
+                column("Nods", (SessionRecord row) -> row.summary().pose().potentialNods(), Object::toString),
+                column("Tracking", (SessionRecord row) -> number(row.summary().trackingCoverage()), SessionHistoryView::percentage));
+        optional.forEach(column -> column.setVisible(false));
+        table.getColumns().addAll(optional);
+        table.setTableMenuButtonVisible(true);
         date.setSortType(TableColumn.SortType.DESCENDING);
         table.getSortOrder().add(date);
         table.getSelectionModel().getSelectedItems().addListener((javafx.collections.ListChangeListener<SessionRecord>) change ->
@@ -189,6 +213,7 @@ public final class SessionHistoryView extends VBox implements AutoCloseable {
         delete.setDisable(count == 0);
         formats.setDisable(count != 1);
         export.setDisable(count != 1);
+        renderOverview(count == 1 ? session : null);
         if (session == null) {
             selection.setText("Select a saved session to review its details.");
             retention.setText("");
@@ -213,7 +238,29 @@ public final class SessionHistoryView extends VBox implements AutoCloseable {
         var tabs = new TabPane(tab("Summary", SessionSummaryDialog.content(session.summary(), session.distraction())),
                 tab("Timeline", eventTable(session)), tab("Charts", new HistoricalChart(session)),
                 tab("Configuration", config(session)));
+        tabs.getSelectionModel().select(1);
         details.setCenter(tabs);
+    }
+
+    private void renderOverview(SessionRecord session) {
+        boolean available = session != null;
+        duration.setText(available ? DashboardReadings.duration(session.durationMillis() / 1000) : "—");
+        alerts.setText(available ? Integer.toString(session.summary().warnings()) : "—");
+        fps.setText(available ? DashboardReadings.fps(true, session.summary().averageFps()) : "—");
+        averageBlink.setText(available && session.summary().fatigue().eyeEvents().averageBlinkMillis().isPresent()
+                ? session.summary().fatigue().eyeEvents().averageBlinkMillis().getAsLong() + " ms" : "—");
+        for (var field : List.of(summaryProfile, summaryThresholds, summaryEvents)) {
+            field.setVisible(available);
+            field.setManaged(available);
+        }
+        if (available) {
+            var profile = session.finalConfiguration().eyes();
+            var settings = profile.effective();
+            summaryProfile.setText(label(session.summary().source()) + " · " + label(profile.mode()) + " calibration profile");
+            summaryThresholds.setText(String.format(Locale.ROOT, "Close %.3f  /  Reopen %.3f",
+                    settings.closureThreshold(), settings.reopeningThreshold()));
+            summaryEvents.setText(session.summary().cautions() + " warnings · " + session.summary().warnings() + " critical alerts");
+        }
     }
 
     private Node eventTable(SessionRecord session) {
