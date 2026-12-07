@@ -71,7 +71,8 @@ final class PoseAnalysis {
         }
 
         PoseAngles smoothed = smoother.observe(calibrating ? null : angles, timestamp, settings.smoothingMillis(), maxGap);
-        PoseAngles relative = smoothed == null ? null : smoothed.relativeTo(calibration.neutral().orElse(PoseAngles.ZERO));
+        PoseAngles relative = smoothed == null ? null
+                : calibration.neutral().map(smoothed::inNeutralFrame).orElse(smoothed);
         var reading = orientation.observe(relative, timestamp, maxGap, settings);
         if (relative != null) {
             recordPeak(relative);

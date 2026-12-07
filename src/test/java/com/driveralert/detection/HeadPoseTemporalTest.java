@@ -108,6 +108,28 @@ class HeadPoseTemporalTest {
     }
 
     @Test
+    void interpolatesShortNodAtThresholdCrossingsWithTwoSupportingSamples() {
+        pitch(0, 0);
+        pitch(60, 9);
+        pitch(120, 23);
+        pitch(180, 23);
+        pitch(240, 7);
+        assertEquals(1, nod.count());
+        assertEquals(23, nod.last().orElseThrow().peakPitchDegrees());
+    }
+
+    @Test
+    void neutralFrameSeparatesYawFromPitchAndRollOnAnAngledBaseline() {
+        var neutral = new PoseAngles(25, 0, 0);
+        // Euler angles for a 20-degree local yaw composed with a 25-degree neutral pitch.
+        var measured = new PoseAngles(26.392181810245585, 18.05775517198226, 8.744724578895836);
+        var relative = measured.inNeutralFrame(neutral);
+        assertEquals(0, relative.pitch(), 1e-10);
+        assertEquals(20, relative.yaw(), 1e-10);
+        assertEquals(0, relative.roll(), 1e-10);
+    }
+
+    @Test
     void rejectsSmallSingleFrameSustainedAndInterruptedNods() {
         pitch(0, 0);
         pitch(100, 11);
