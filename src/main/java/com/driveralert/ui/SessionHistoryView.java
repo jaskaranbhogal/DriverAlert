@@ -210,7 +210,7 @@ public final class SessionHistoryView extends VBox implements AutoCloseable {
             details.setCenter(muted("Use Compare selected to review metrics and applied settings side by side."));
             return;
         }
-        var tabs = new TabPane(tab("Summary", SessionSummaryDialog.content(session.summary())),
+        var tabs = new TabPane(tab("Summary", SessionSummaryDialog.content(session.summary(), session.distraction())),
                 tab("Timeline", eventTable(session)), tab("Charts", new HistoricalChart(session)),
                 tab("Configuration", config(session)));
         details.setCenter(tabs);
@@ -339,7 +339,10 @@ public final class SessionHistoryView extends VBox implements AutoCloseable {
         pane.getButtonTypes().add(ButtonType.CLOSE);
         var notice = muted(comparison.comparableScores()
                 ? "Scoring inputs match. Rates use total session time."
-                : "Scoring inputs differ or changed. Review each configuration before interpreting score differences.");
+                : "Fatigue scoring inputs differ or changed. Review each configuration before interpreting score differences.");
+        notice.setText(notice.getText() + (comparison.comparableDistraction()
+                ? " Distraction providers, models and score settings match."
+                : " Distraction measures may be unavailable or use different configurations."));
         var metricTable = new TableView<CompareMetric>();
         metricTable.setAccessibleText("Session metric comparison");
         var metricColumn = column("Metric", CompareMetric::name, Function.identity());
@@ -357,6 +360,14 @@ public final class SessionHistoryView extends VBox implements AutoCloseable {
                 metric("Duration", rows, r -> seconds(r.session().durationMillis())),
                 metric("Average fatigue score", rows, r -> decimal(number(r.session().summary().assessment().averageScore().orElse(Double.NaN)))),
                 metric("Maximum fatigue score", rows, r -> decimal(number(r.session().summary().assessment().maximumScore().orElse(Double.NaN)))),
+                metric("Mean distraction score", rows, r -> decimal(r.session().distraction() == null
+                        ? null : r.session().distraction().averageScore())),
+                metric("Gaze coverage", rows, r -> percentage(r.session().distraction() == null
+                        ? null : r.session().distraction().gazeCoverage())),
+                metric("Object coverage", rows, r -> percentage(r.session().distraction() == null
+                        ? null : r.session().distraction().objectCoverage())),
+                metric("Distraction warnings", rows, r -> r.session().distraction() == null ? "Unavailable"
+                        : Integer.toString(r.session().distraction().warnings())),
                 metric("Direct EAR warnings", rows, r -> countRate(r.session().summary().warnings(), r.earWarningsPerMinute())),
                 metric("Combined notifications", rows, r -> countRate(r.session().summary().assessment().combinedNotifications(), r.combinedPerMinute())),
                 metric("Potential yawns", rows, r -> countRate(r.session().summary().fatigue().potentialYawns(), r.yawnsPerMinute())),

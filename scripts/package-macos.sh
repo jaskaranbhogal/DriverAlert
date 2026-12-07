@@ -30,7 +30,7 @@ printf 'Manifest-Version: 1.0\nClass-Path: ' > "$manifest"
 for dependency in "${jars[@]}"; do
     name=$(basename "$dependency")
     case "$name" in
-        javafx-*-mac-aarch64.jar|jackson-*.jar|javacv-[0-9]*.jar|javacpp-[0-9]*.jar|openblas-[0-9]*.jar|opencv-[0-9]*.jar|ffmpeg-[0-9]*.jar)
+        javafx-*-mac-aarch64.jar|onnxruntime-*.jar|jackson-*.jar|javacv-[0-9]*.jar|javacpp-[0-9]*.jar|openblas-[0-9]*.jar|opencv-[0-9]*.jar|ffmpeg-[0-9]*.jar)
             case "$name" in
                 *-platform-*|*-linux-*|*-windows-*|*-android-*|*-ios-*|*-macosx-x86_64.jar|*-freebsd-*) continue ;;
             esac

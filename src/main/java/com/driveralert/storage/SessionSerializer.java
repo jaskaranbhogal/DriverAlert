@@ -14,6 +14,7 @@ import com.fasterxml.jackson.databind.SerializerProvider;
 import com.fasterxml.jackson.databind.deser.std.StdScalarDeserializer;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import java.io.IOException;
 import java.io.InputStream;
@@ -81,10 +82,20 @@ public final class SessionSerializer {
                 var root = JSON.readTree(input);
                 if (root == null || !root.path("schemaVersion").isIntegralNumber()
                         || !root.path("schemaVersion").canConvertToInt()
-                        || root.path("schemaVersion").intValue() != SessionRecord.SCHEMA_VERSION) {
+                        || !(root instanceof ObjectNode document)) {
                     throw new IOException("Unsupported session schema version.");
                 }
-                var result = JSON.treeToValue(root, SessionRecord.class);
+                int version = document.path("schemaVersion").intValue();
+                if (version == 1) {
+                    document.put("schemaVersion", SessionRecord.SCHEMA_VERSION);
+                    document.putNull("distraction");
+                    for (var sample : document.path("samples")) {
+                        if (sample instanceof ObjectNode point) point.putNull("distraction");
+                    }
+                } else if (version != SessionRecord.SCHEMA_VERSION) {
+                    throw new IOException("Unsupported session schema version.");
+                }
+                var result = JSON.treeToValue(document, SessionRecord.class);
                 SessionValidation.check(result);
                 return result;
             } catch (RuntimeException e) {

@@ -39,6 +39,9 @@ class ModelLoaderTest {
         Files.writeString(directory.resolve("haarcascade_frontalface_alt2.xml"), "<html>Not found</html>");
         Files.writeString(directory.resolve("lbfmodel.yaml"), "%YAML:1.0\n---\nstages_n: 5\n");
 
+        Files.writeString(directory.resolve("face_detection_yunet_2023mar.onnx"), "bad model");
+        Files.writeString(directory.resolve("face_landmarks.onnx"), "bad model");
+        Files.writeString(directory.resolve("yolox_nano.onnx"), "bad model");
         for (var model : ModelLoader.Model.values()) {
             IOException failure = assertThrows(IOException.class, () -> ModelLoader.verify(directory, model));
             assertTrue(failure.getMessage().contains("failed SHA-256 verification"));

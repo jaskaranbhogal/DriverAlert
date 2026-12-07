@@ -43,7 +43,7 @@ class JsonSessionRepositoryTest {
         repository.save(record);
         String json = SessionSerializer.json(record);
         Files.writeString(temporary.resolve(UUID.randomUUID() + ".json"), "{");
-        Files.writeString(temporary.resolve(UUID.randomUUID() + ".json"), json.replace("\"schemaVersion\":1", "\"schemaVersion\":99"));
+        Files.writeString(temporary.resolve(UUID.randomUUID() + ".json"), json.replace("\"schemaVersion\":" + SessionRecord.SCHEMA_VERSION, "\"schemaVersion\":99"));
         Files.writeString(temporary.resolve(UUID.randomUUID() + ".json"), json.replace("\"blinks\":0", "\"blinks\":-1"));
         Files.writeString(temporary.resolve("unrelated.json"), "preserve");
         var collision = new SessionRecord(record.schemaVersion(), record.applicationVersion(), record.id(), record.startedAt(),
@@ -55,6 +55,26 @@ class JsonSessionRepositoryTest {
         assertEquals(3, history.unreadableFiles());
         assertEquals(4, repository.clear());
         assertTrue(Files.exists(temporary.resolve("unrelated.json")));
+    }
+
+    @Test
+    void migratesPreviouslySavedVersionOneWithoutInventingVisionMeasurements() throws IOException {
+        var old = record();
+        var current = (com.fasterxml.jackson.databind.node.ObjectNode) SessionSerializer.tree(old);
+        current.put("schemaVersion", 1);
+        current.remove("distraction");
+        var samples = (com.fasterxml.jackson.databind.node.ArrayNode) current.get("samples");
+        var point = (com.fasterxml.jackson.databind.node.ObjectNode) SessionSerializer.tree(
+                new com.driveralert.analytics.SessionSample(0, 10.0, .2, .3, null,
+                        null, null, null, true, 0, 0, 0, 0));
+        point.remove("distraction");
+        samples.add(point);
+        var file = Files.writeString(temporary.resolve(old.id() + ".json"), current.toString());
+        var loaded = SessionSerializer.read(file);
+        assertEquals(SessionRecord.SCHEMA_VERSION, loaded.schemaVersion());
+        assertEquals(10.0, loaded.samples().getFirst().fatigueScore());
+        assertNull(loaded.samples().getFirst().distraction());
+        assertNull(loaded.distraction());
     }
 
     @Test

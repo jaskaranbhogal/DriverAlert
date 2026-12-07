@@ -67,6 +67,10 @@ For a future alert consumer, enter the audible warning on transition to effectiv
 
 `Snapshot.source()` identifies webcam versus video, `profile()` conveys the threshold mode and base values, and `calibration()` carries progress and the most recent attempt outcome in the current session. Treat `timestampNanos()` as a wall-clock value. For media charts use the observation timestamp in `EyeMetrics`. Do not compare media timestamps directly to `System.nanoTime()`.
 
+## Advanced vision and distraction
+
+Vision and distraction configuration is accepted while monitoring is stopped. `Snapshot.visionAt(now)` exposes the provider, artifact identifiers, installation state, quality and independent timing. `distractionAt(now)` clears active measurements and warnings on stoppage or watchdog expiry. Session schema 2 stores optional advanced analytics and sampled scores. The reader migrates schema 1 with unavailable advanced fields. [Stage 11](stage-11.md) · [Stage 12](stage-12.md)
+
 ## Stage 7 combined assessment
 
 `Snapshot.assessmentAt(now)` provides the effective `FatigueAssessment`. It clears the full score, contributions and active notification after the source watchdog expires. `score()` is an `OptionalDouble`. `observedPoints()`, `availableWeight()` and `possibleMaximum()` describe partial evidence. `evidence()` contains structured measurements, coverage, reason for unavailability and bounded points per indicator. `segment()` changes across scoring continuity breaks. `configureAssessment(settings)` atomically updates assessment settings at the worker boundary. `SessionSummary.assessment()` holds the last completed aggregate. Use `AlertCoordinator.signal` with the effective direct EAR status and effective assessment for precedence. [Stage 7 contract details](stage-7.md)

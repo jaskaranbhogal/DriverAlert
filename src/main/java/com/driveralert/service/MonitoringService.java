@@ -29,7 +29,19 @@ import com.driveralert.service.SessionAnalysis.Action;
 import com.driveralert.service.SessionAnalysis.Control;
 import com.driveralert.util.ImageConverter;
 import com.driveralert.util.ModelLoader;
-import com.driveralert.vision.FaceDetector;
+import com.driveralert.detection.DistractionTracker;
+import com.driveralert.detection.GazeTracker;
+import com.driveralert.model.DistractionReading;
+import com.driveralert.model.DistractionSettings;
+import com.driveralert.model.VisionSettings;
+import com.driveralert.model.VisionStatus;
+import com.driveralert.vision.FaceContinuity;
+import com.driveralert.vision.FaceMeshGeometry;
+import com.driveralert.vision.LegacyVisionProvider;
+import com.driveralert.vision.ModernVisionProvider;
+import com.driveralert.vision.PhoneDetector;
+import com.driveralert.vision.PhoneSampling;
+import com.driveralert.vision.VisionProvider;
 import com.driveralert.vision.FrameAnnotator;
 import com.driveralert.vision.HeadPoseEstimator;
 import com.driveralert.vision.LandmarkDetector;
@@ -55,7 +67,7 @@ public final class MonitoringService implements AutoCloseable {
             State state, String tracking, int landmarks, double fps, String error,
             ImageConverter.Preview preview, long timestampNanos, MonitoringResult detection,
             InputSource source, DetectionProfile profile, Progress calibration, HeadPoseMetrics pose,
-            FatigueAssessment assessment) {
+            FatigueAssessment assessment, VisionStatus vision, DistractionReading distraction) {
 
         public Snapshot(State state, String tracking, int landmarks, double fps, String error,
                         ImageConverter.Preview preview, long timestampNanos, MonitoringResult detection) {
@@ -75,6 +87,22 @@ public final class MonitoringService implements AutoCloseable {
                         InputSource source, DetectionProfile profile, Progress calibration, HeadPoseMetrics pose) {
             this(state, tracking, landmarks, fps, error, preview, timestampNanos, detection, source, profile,
                     calibration, pose, FatigueAssessment.idle(AssessmentSettings.defaults(), timestampNanos));
+        }
+
+        public Snapshot(State state, String tracking, int landmarks, double fps, String error,
+                        ImageConverter.Preview preview, long timestampNanos, MonitoringResult detection,
+                        InputSource source, DetectionProfile profile, Progress calibration, HeadPoseMetrics pose,
+                        FatigueAssessment assessment) {
+            this(state, tracking, landmarks, fps, error, preview, timestampNanos, detection, source, profile,
+                    calibration, pose, assessment, VisionStatus.idle(false, false), DistractionReading.empty(timestampNanos));
+        }
+
+        public DistractionReading distractionAt(long now) {
+            return state == State.RUNNING && !isStale(now) && !isDetectionStale(now) ? distraction : distraction.stale();
+        }
+
+        public VisionStatus visionAt(long now) {
+            return state == State.RUNNING && !isStale(now) && !isDetectionStale(now) ? vision : vision.stale();
         }
 
         public Snapshot {
@@ -127,11 +155,12 @@ public final class MonitoringService implements AutoCloseable {
         }
 
         private static Snapshot status(State state, String error, InputSource source, DetectionProfile profile,
-                                       FatigueSettings fatigue, HeadPoseSettings pose, AssessmentSettings assessment) {
+                                       FatigueSettings fatigue, HeadPoseSettings pose, AssessmentSettings assessment, VisionStatus vision) {
             long now = System.nanoTime();
             return new Snapshot(state, "Unavailable", 0, 0, error, null, now,
                     withoutDetection(state, now, 0, profile.effective()).withFatigue(FatigueMetrics.empty(fatigue)),
-                    source, profile, Progress.idle(), HeadPoseMetrics.empty(pose), FatigueAssessment.idle(assessment, now));
+                    source, profile, Progress.idle(), HeadPoseMetrics.empty(pose), FatigueAssessment.idle(assessment, now),
+                    vision, DistractionReading.empty(now));
         }
 
         private static MonitoringResult withoutDetection(State state, long timestamp, double fps,
@@ -167,6 +196,10 @@ public final class MonitoringService implements AutoCloseable {
         worker.setDaemon(true);
         return worker;
     });
+    private VisionSettings visionSettings = VisionSettings.defaults();
+    private DistractionSettings distractionSettings = DistractionSettings.defaults();
+    private GazeTracker.Action gazeAction = GazeTracker.Action.NONE;
+    private final Path modelDirectory;
     private final Session session;
     private final Consumer<FramePerformance> performance;
     private final boolean paceVideo;
@@ -174,7 +207,14 @@ public final class MonitoringService implements AutoCloseable {
     /** Per-frame work timings exclude frame read and deliberate video pacing. Zero means the phase did not run. */
     public record FramePerformance(int width, int height, long sourceNanos, long processingNanos,
                                    long faceNanos, long landmarkNanos, long poseNanos,
-                                   long assessmentNanos, long imageNanos, boolean landmarksAvailable) {}
+                                   long assessmentNanos, long imageNanos, boolean landmarksAvailable, long objectNanos) {
+        public FramePerformance(int width, int height, long sourceNanos, long processingNanos, long faceNanos,
+                                long landmarkNanos, long poseNanos, long assessmentNanos, long imageNanos,
+                                boolean landmarksAvailable) {
+            this(width, height, sourceNanos, processingNanos, faceNanos, landmarkNanos, poseNanos,
+                    assessmentNanos, imageNanos, landmarksAvailable, 0);
+        }
+    }
     private volatile boolean landmarkOverlay = true;
     private volatile boolean mouthOverlay;
 
@@ -197,7 +237,7 @@ public final class MonitoringService implements AutoCloseable {
                              Consumer<FramePerformance> performance) {
         this.paceVideo = paceVideo;
         this.performance = performance;
-        Objects.requireNonNull(modelDirectory, "Model directory is required");
+        this.modelDirectory = Objects.requireNonNull(modelDirectory, "Model directory is required");
         control = new Control(new DetectionProfile(DetectionProfile.Mode.DEFAULT, settings, 0, Double.NaN), Action.APPLY);
         latest = new AtomicReference<>(lifecycleSnapshot(State.IDLE, ""));
         session = (stopping, ignored) -> monitor(modelDirectory, stopping);
@@ -206,6 +246,7 @@ public final class MonitoringService implements AutoCloseable {
     MonitoringService(Session session) {
         this.paceVideo = true;
         this.performance = null;
+        modelDirectory = null;
         control = new Control(DetectionProfile.defaults(), Action.APPLY);
         latest = new AtomicReference<>(lifecycleSnapshot(State.IDLE, ""));
         this.session = Objects.requireNonNull(session);
@@ -216,6 +257,7 @@ public final class MonitoringService implements AutoCloseable {
             return false;
         }
         active = true;
+        gazeAction = GazeTracker.Action.NONE;
         idle = new CompletableFuture<>();
         stopRequested = false;
         control = new Control(control.profile(), control.fatigue(), Action.APPLY);
@@ -295,7 +337,8 @@ public final class MonitoringService implements AutoCloseable {
                             next.profile().effective(), fatigue);
             latest.set(new Snapshot(before.state(), before.tracking(), before.landmarks(), before.fps(),
                     before.error(), before.preview(), before.timestampNanos(), detection, source, next.profile(),
-                    calibration, before.pose(), pausedAssessment(before, status == DriverStatus.CALIBRATING)));
+                    calibration, before.pose(), pausedAssessment(before, status == DriverStatus.CALIBRATING),
+                    before.vision(), before.distraction()));
         } else {
             latest.set(lifecycleSnapshot(before.state(), before.error()));
         }
@@ -356,7 +399,7 @@ public final class MonitoringService implements AutoCloseable {
                 before.preview(), before.timestampNanos(), before.detection(), source, before.profile(),
                 before.calibration(), before.pose().withoutObservation(settings, progress),
                 affectsAssessment ? pausedAssessment(before, progress.state() == PoseCalibrationResult.State.COLLECTING)
-                        : before.assessment()));
+                        : before.assessment(), before.vision(), before.distraction().stale()));
     }
 
     public synchronized void configureAssessment(AssessmentSettings settings) {
@@ -371,7 +414,7 @@ public final class MonitoringService implements AutoCloseable {
                 || before.pose().calibration().state() == PoseCalibrationResult.State.COLLECTING;
         latest.set(new Snapshot(before.state(), before.tracking(), before.landmarks(), before.fps(), before.error(),
                 before.preview(), before.timestampNanos(), before.detection(), source, before.profile(),
-                before.calibration(), before.pose(), pausedAssessment(before, calibrating)));
+                before.calibration(), before.pose(), pausedAssessment(before, calibrating), before.vision(), before.distraction()));
     }
 
     private FatigueAssessment pausedAssessment(Snapshot before, boolean calibrating) {
@@ -382,7 +425,30 @@ public final class MonitoringService implements AutoCloseable {
 
     private Snapshot lifecycleSnapshot(State state, String error) {
         return Snapshot.status(state, error, source, control.profile(), control.fatigue(), poseControl.settings(),
-                assessmentSettings);
+                assessmentSettings, VisionStatus.idle(modelPresent(ModelLoader.Model.YUNET)
+                        && modelPresent(ModelLoader.Model.FACE_MESH), modelPresent(ModelLoader.Model.PHONE)));
+    }
+
+    private boolean modelPresent(ModelLoader.Model model) {
+        return modelDirectory != null && model.installed(modelDirectory);
+    }
+
+    public synchronized VisionSettings visionSettings() { return visionSettings; }
+    public synchronized DistractionSettings distractionSettings() { return distractionSettings; }
+
+    public synchronized boolean configureVision(VisionSettings vision, DistractionSettings distraction) {
+        if (active || closed) return false;
+        visionSettings = Objects.requireNonNull(vision);
+        distractionSettings = Objects.requireNonNull(distraction);
+        return true;
+    }
+
+    public synchronized boolean calibrateGaze(GazeTracker.Action action) {
+        var frame = latest.get();
+        if (closed || stopRequested || source.isVideo() || frame.state() != State.RUNNING
+                || frame.vision().active() != VisionSettings.Provider.MODERN) return false;
+        gazeAction = Objects.requireNonNull(action);
+        return true;
     }
 
     public SessionSummary completedSummary() {
@@ -427,20 +493,23 @@ public final class MonitoringService implements AutoCloseable {
 
     private synchronized long publishFrame(EyeMetrics eyes, double mar, HeadPoseEstimate estimate, String tracking,
                                            int landmarks, double fps, String error, ImageConverter.Preview pixels,
-                                           FrameSource.FrameTime timing, long published) {
+                                           FrameSource.FrameTime timing, long published, VisionStatus vision,
+                                           PhoneSampling.Sample phone, Point2D iris) {
         if (stopRequested) {
             return 0;
         }
+        var input = new DistractionTracker.Input(iris, phone.confidence(), phone.available(), phone.fresh(), gazeAction, vision);
+        gazeAction = GazeTracker.Action.NONE;
         var observation = pipeline.observe(control, poseControl, assessmentSettings, assessmentRevision,
                 latest.get().pose().calibration().state() == PoseCalibrationResult.State.COLLECTING,
-                eyes, mar, estimate, timing, fps, published, performance != null);
+                eyes, mar, estimate, timing, fps, published, performance != null, input, distractionSettings);
         var reading = observation.eyes();
         if (!reading.profile().equals(control.profile())) {
             control = new Control(reading.profile(), control.fatigue(), Action.APPLY);
         }
         latest.set(new Snapshot(State.RUNNING, tracking, landmarks, fps, error, pixels, timing.receivedNanos(),
                 reading.detection(), source, reading.profile(), reading.calibration(), observation.pose(),
-                observation.assessment()));
+                observation.assessment(), vision, observation.distraction()));
         return observation.assessmentNanos();
     }
 
@@ -494,27 +563,41 @@ public final class MonitoringService implements AutoCloseable {
 
     private void monitor(Path modelDirectory, BooleanSupplier stopping)
             throws IOException, InterruptedException {
-        Path faceModel = ModelLoader.verify(modelDirectory, ModelLoader.Model.FACE);
-        Path landmarkModel = ModelLoader.verify(modelDirectory, ModelLoader.Model.LANDMARKS);
-        if (stopping.getAsBoolean()) {
-            return;
-        }
-        try (var faceDetector = new FaceDetector(faceModel);
-             var landmarkDetector = new LandmarkDetector(landmarkModel)) {
-            if (!stopping.getAsBoolean()) {
-                processFrames(source.isVideo() ? new VideoFileSource(source.path(), paceVideo) : new WebcamSource(),
-                        faceDetector, landmarkDetector, stopping);
+        var settings = visionSettings;
+        boolean modernInstalled = modelPresent(ModelLoader.Model.YUNET) && modelPresent(ModelLoader.Model.FACE_MESH);
+        boolean phoneInstalled = modelPresent(ModelLoader.Model.PHONE);
+        var selection = VisionProvider.select(settings.provider(), () -> new ModernVisionProvider(
+                ModelLoader.verify(modelDirectory, ModelLoader.Model.YUNET),
+                ModelLoader.verify(modelDirectory, ModelLoader.Model.FACE_MESH), settings.lighting()),
+                () -> new LegacyVisionProvider(ModelLoader.verify(modelDirectory, ModelLoader.Model.FACE),
+                        ModelLoader.verify(modelDirectory, ModelLoader.Model.LANDMARKS)));
+        try (var provider = selection.active()) {
+            PhoneDetector candidate = null;
+            String detail = selection.detail();
+            if (settings.detectPhones() && !stopping.getAsBoolean()) {
+                try {
+                    candidate = new PhoneDetector(ModelLoader.verify(modelDirectory, ModelLoader.Model.PHONE));
+                } catch (IOException | RuntimeException | LinkageError unavailable) {
+                    detail += " · Phone model unavailable: " + unavailable.getMessage();
+                }
+            }
+            try (var phone = candidate) {
+                if (!stopping.getAsBoolean()) {
+                    var info = new VisionStatus(provider.provider(), provider.version(), detail, modernInstalled,
+                            phoneInstalled, phone != null, Double.NaN, 0, 0);
+                    processFrames(source.isVideo() ? new VideoFileSource(source.path(), paceVideo) : new WebcamSource(),
+                            provider, phone, settings, info, stopping);
+                }
             }
         }
     }
 
-    private void processFrames(FrameSource source, FaceDetector faceDetector, LandmarkDetector landmarkDetector,
-                               BooleanSupplier stopping) throws IOException, InterruptedException {
+    private void processFrames(FrameSource source, VisionProvider provider, PhoneDetector phoneDetector,
+                               VisionSettings settings, VisionStatus info, BooleanSupplier stopping) throws IOException, InterruptedException {
         try (source;
              var annotator = new FrameAnnotator();
              var poseEstimator = new HeadPoseEstimator();
              var frame = new Mat();
-             var gray = new Mat();
              var bgra = new Mat();
              var faces = new RectVector()) {
             if (stopping.getAsBoolean()) {
@@ -524,6 +607,9 @@ public final class MonitoringService implements AutoCloseable {
             long fpsWindowStart = System.nanoTime();
             int framesInWindow = 0;
             double fps = 0;
+            var phoneSampling = new PhoneSampling(settings.phoneIntervalMillis());
+            var continuity = new FaceContinuity();
+            long observationGap = TimeUnit.MILLISECONDS.toNanos(latest.get().detection().settings().maximumObservationGapMillis());
 
             while (!stopping.getAsBoolean()) {
                 FrameSource.FrameTime timing = source.read(frame);
@@ -537,23 +623,20 @@ public final class MonitoringService implements AutoCloseable {
                 String tracking = "Unavailable";
                 String error = "";
                 List<LandmarkDetector.Landmark> landmarks = List.of();
+                List<LandmarkDetector.Landmark> dense = List.of();
+                double quality = Double.NaN;
 
                 faces.resize(0);
                 try {
-                    long phase = clock();
-                    faceDetector.detect(frame, gray, faces);
-                    faceNanos = clock() - phase;
-                    if (faces.size() == 1) {
-                        tracking = "One face · landmarks unavailable";
-                        phase = clock();
-                        landmarks = landmarkDetector.fit(frame, faces);
-                        landmarkNanos = clock() - phase;
-                        if (!landmarks.isEmpty()) {
-                            tracking = "One face · tracking";
-                        }
-                    } else {
-                        tracking = faces.empty() ? "Unavailable · no face" : "Unavailable · multiple faces";
-                    }
+                    var observation = provider.observe(frame, faces);
+                    faceNanos = observation.detectionNanos();
+                    landmarkNanos = observation.landmarkNanos();
+                    landmarks = observation.mapped();
+                    dense = observation.dense();
+                    quality = observation.quality();
+                    tracking = faces.empty() ? "Unavailable · no face" : faces.size() > 1
+                            ? "Unavailable · multiple faces" : landmarks.isEmpty()
+                            ? "One face · landmarks unavailable" : "One face · tracking";
                 } catch (RuntimeException e) {
                     error = "Face or landmark processing failed for the current frame.";
                     LOG.log(System.Logger.Level.DEBUG, error, e);
@@ -561,8 +644,33 @@ public final class MonitoringService implements AutoCloseable {
                     faces.resize(0);
                 }
 
+                FaceContinuity.Box candidate = null;
+                if (timing.reliable() && !landmarks.isEmpty() && faces.size() == 1) {
+                    try (var box = faces.get(0)) {
+                        candidate = new FaceContinuity.Box(box.x() + box.width() / 2.0,
+                                box.y() + box.height() / 2.0, Math.sqrt((double) box.width() * box.height()));
+                    }
+                }
+                if (!continuity.observe(candidate, timing.observationNanos(), observationGap) && candidate != null) {
+                    landmarks = List.of();
+                    dense = List.of();
+                    quality = Double.NaN;
+                    tracking = "One face · reacquiring";
+                }
+
+                PhoneSampling.Sample phone;
+                try {
+                    phone = phoneSampling.observe(timing.observationNanos(), timing.reliable(), observationGap,
+                            phoneDetector == null ? null : () -> phoneDetector.detect(frame, settings.phoneConfidence()));
+                } catch (RuntimeException e) {
+                    LOG.log(System.Logger.Level.DEBUG, "Phone inference unavailable for this frame", e);
+                    phone = PhoneSampling.Sample.unavailable();
+                }
+                var iris = FaceMeshGeometry.irisOffsets(dense).orElse(null);
                 long imageStart = clock();
                 annotator.draw(frame, faces, landmarks, landmarkOverlay, mouthOverlay);
+                annotator.drawExtras(frame, dense, settings.denseOverlay(), settings.irisOverlay(),
+                        settings.phoneOverlay() ? phone.boxes() : List.of());
                 var pixels = ImageConverter.copy(frame, bgra);
                 long imageNanos = clock() - imageStart;
                 framesInWindow++;
@@ -589,12 +697,14 @@ public final class MonitoringService implements AutoCloseable {
                         LOG.log(System.Logger.Level.DEBUG, "Head pose unavailable for this frame.", e);
                     }
                 }
-                long assessmentNanos = publishFrame(eyes, mar, pose, tracking, landmarks.size(), fps, error, pixels, timing,
-                        System.nanoTime());
+                var vision = new VisionStatus(info.active(), info.version(), info.detail(), info.modernInstalled(),
+                        info.phoneInstalled(), info.phoneReady(), quality, faceNanos + landmarkNanos, phone.inferenceNanos());
+                long assessmentNanos = publishFrame(eyes, mar, pose, tracking, dense.isEmpty() ? landmarks.size() : dense.size(),
+                        fps, error, pixels, timing, System.nanoTime(), vision, phone, iris);
                 if (performance != null) {
                     performance.accept(new FramePerformance(frame.cols(), frame.rows(), timing.observationNanos(),
                             clock() - frameStart, faceNanos, landmarkNanos, poseNanos,
-                            assessmentNanos, imageNanos, !landmarks.isEmpty()));
+                            assessmentNanos, imageNanos, !landmarks.isEmpty(), phone.inferenceNanos()));
                 }
             }
         }

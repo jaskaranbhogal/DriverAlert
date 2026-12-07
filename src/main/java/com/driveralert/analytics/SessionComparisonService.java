@@ -6,7 +6,11 @@ public final class SessionComparisonService {
     public record Row(SessionRecord session, Double earWarningsPerMinute, Double yawnsPerMinute,
                       Double nodsPerMinute, Double blinksPerMinute, Double combinedPerMinute,
                       Double latestRollingClosurePercent) {}
-    public record Comparison(List<Row> rows, boolean comparableScores) {
+    public record Comparison(List<Row> rows, boolean comparableScores, boolean comparableDistraction) {
+        public Comparison(List<Row> rows, boolean comparableScores) {
+            this(rows, comparableScores, false);
+        }
+
         public Comparison {
             rows = List.copyOf(rows);
         }
@@ -24,7 +28,16 @@ public final class SessionComparisonService {
                 && sameScoring(reference, session.finalConfiguration())
                 && session.events().stream().filter(event -> event.configuration() != null)
                         .allMatch(event -> sameScoring(reference, event.configuration())));
-        return new Comparison(sessions.stream().map(SessionComparisonService::row).toList(), comparable);
+        var vision = sessions.getFirst().distraction();
+        boolean comparableDistraction = vision != null && sessions.stream().allMatch(session -> {
+            var attention = session.distraction();
+            return attention != null && attention.averageScore() != null
+                    && java.util.Objects.equals(vision.provider(), attention.provider())
+                    && vision.modelVersion().equals(attention.modelVersion())
+                    && java.util.Objects.equals(vision.phoneModelVersion(), attention.phoneModelVersion())
+                    && vision.settings().equals(attention.settings());
+        });
+        return new Comparison(sessions.stream().map(SessionComparisonService::row).toList(), comparable, comparableDistraction);
     }
 
     public static boolean sameScoring(SessionRecord.Configuration a, SessionRecord.Configuration b) {

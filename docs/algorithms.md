@@ -48,3 +48,7 @@ Six 2D-to-3D correspondences feed OpenCV's SQPnP solver. Rodrigues provides the 
 ## Stage 7 combined assessment
 
 Five normalized contributions use maximum weights of 35 for sustained closure, 30 for rolling closure, 15 for yawning, 10 for extended blink behavior and 10 for completed potential nods. The pure Java engine clips source-time intervals at the configured rolling boundary and uses separate channel coverage. A partial assessment exposes observed points and the maximum including unresolved weights. [Stage 7 formulas and worked examples](stage-7.md)
+
+## Stages 11 and 12 vision and distraction
+
+The modern face provider maps Face Mesh V2 geometry into the existing EAR, MAR and pose feature contracts. Approximate gaze derives from roll-aligned iris offsets with an optional neutral baseline. YOLOX-Nano phone detections use source-time sampling and can add points only when sustained and supported by gaze or orientation. [Feature mapping](stage-11.md) · [Distraction formulas](stage-12.md)

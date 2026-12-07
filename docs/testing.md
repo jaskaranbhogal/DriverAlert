@@ -10,7 +10,7 @@ Run from the repository root with JDK 25.
 ./mvnw -B clean verify
 ```
 
-The automated suite runs without a webcam, graphical desktop, or downloaded models. EAR tests use known coordinates, and detector tests supply monotonic timestamps directly to cover exact durations, hysteresis, blink counting, warning deduplication, invalid measurements, gaps, and resets. Service tests exercise snapshot delivery, stale detection, missing models, and lifecycle behavior. GitHub Actions runs Maven verify on feature pushes and pull requests to main.
+The automated suite runs without a webcam, graphical desktop, or downloaded models. The advanced tests cover fallback, model integrity, crop and box mapping, gaze calibration, sustained evidence, stale sampling, alert priorities and schema migration. Use the [native and stationary acceptance procedures](distraction-evaluation.md) for model and hardware checks. EAR tests use known coordinates, and detector tests supply monotonic timestamps directly to cover exact durations, hysteresis, blink counting, warning deduplication, invalid measurements, gaps, and resets. Service tests exercise snapshot delivery, stale detection, missing models, and lifecycle behavior. GitHub Actions runs Maven verify on feature pushes and pull requests to main.
 
 ## Webcam acceptance
 
@@ -85,3 +85,9 @@ The test uses a fresh directory per run and saves application-only screenshots o
 | Low FPS and interruption | Briefly step out of view and recover. Confirm the preview and warning expire appropriately, metrics show gaps and the history captures transitions. |
 | Sustained operation | Monitor for a longer stationary session, review host memory and frame time, then release the source and replay the same video. Observe file and device cleanup. |
 | Desktop interaction | Verify minimum-size layout on macOS, file chooser cancel/retry, export destination errors, destructive confirmations, keyboard focus and Finder launch. |
+
+## Stages 11–12 verification
+
+`./mvnw clean compile`, `./mvnw clean test`, `./mvnw -B clean verify`, and `./mvnw -o -B verify` passed on Apple Silicon. The suite ran 202 tests with zero failures, errors, or skips. The compact JavaFX smoke passed playback through EOF, explicit save, history, charts, replay, and Stop on a graphical desktop. The packaged macOS app's bundled runtime separately ran both face providers, a positive phone fixture, and the annotation CLI.
+
+See the [provider benchmark](vision-provider-comparison.md) for measured inference times and the [distraction acceptance checks](distraction-evaluation.md) for the generated evaluation and pending physical checks.

@@ -40,6 +40,7 @@ public final class AlertService implements AutoCloseable {
     private boolean scheduled;
     private boolean closed;
     private int lastCombinedEpisode;
+    private int lastDistractionEpisode;
 
     // Used solely by the audio worker.
     private Signal playing = Signal.SILENT;
@@ -63,6 +64,11 @@ public final class AlertService implements AutoCloseable {
 
     public synchronized void beginSession() {
         lastCombinedEpisode = 0;
+        lastDistractionEpisode = 0;
+    }
+
+    public synchronized void suppressDistraction(int episode) {
+        lastDistractionEpisode = Math.max(lastDistractionEpisode, episode);
     }
 
     public synchronized void update(Signal signal, int episode, boolean muted, double volume) {
@@ -71,14 +77,17 @@ public final class AlertService implements AutoCloseable {
         }
         double level = Double.isFinite(volume) ? Math.clamp(volume, 0, 1) : 0;
         Signal effective = muted || level == 0 ? Signal.SILENT : signal;
-        if (signal == Signal.COMBINED) {
-            boolean continuing = requested.signal() == Signal.COMBINED && requested.episode() == episode;
-            if (episode <= 0 || episode == lastCombinedEpisode && !continuing) {
+        boolean oneShot = signal == Signal.COMBINED || signal == Signal.DISTRACTION;
+        if (oneShot) {
+            int previous = signal == Signal.COMBINED ? lastCombinedEpisode : lastDistractionEpisode;
+            boolean continuing = requested.signal() == signal && requested.episode() == episode;
+            if (episode <= 0 || episode <= previous && !continuing) {
                 effective = Signal.SILENT;
             }
-            lastCombinedEpisode = episode;
+            if (signal == Signal.COMBINED) lastCombinedEpisode = Math.max(previous, episode);
+            else lastDistractionEpisode = Math.max(previous, episode);
         }
-        var next = new Request(effective, effective == Signal.COMBINED ? episode : 0, level);
+        var next = new Request(effective, effective == Signal.COMBINED || effective == Signal.DISTRACTION ? episode : 0, level);
         if (!next.equals(requested)) {
             requested = next;
             schedule();
@@ -140,7 +149,7 @@ public final class AlertService implements AutoCloseable {
                 }
             }
             if (playing == Signal.SILENT) {
-                if (next.signal() == Signal.COMBINED) {
+                if (next.signal() == Signal.COMBINED || next.signal() == Signal.DISTRACTION) {
                     playback.startCombined();
                 } else {
                     playback.start();

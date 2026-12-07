@@ -5,7 +5,10 @@ import com.driveralert.analytics.SessionTimeline;
 import com.driveralert.assessment.FatigueAssessmentEngine;
 import com.driveralert.capture.FrameSource.FrameTime;
 import com.driveralert.capture.InputSource;
+import com.driveralert.detection.DistractionTracker;
 import com.driveralert.model.AssessmentSettings;
+import com.driveralert.model.DistractionReading;
+import com.driveralert.model.DistractionSettings;
 import com.driveralert.model.EyeMetrics;
 import com.driveralert.model.FatigueAssessment;
 import com.driveralert.model.HeadPoseEstimate;
@@ -16,13 +19,14 @@ import java.util.concurrent.TimeUnit;
 /** Shared analysis boundary after image measurements and before preview publication. */
 final class ObservationPipeline {
     record Reading(SessionAnalysis.Reading eyes, HeadPoseMetrics pose, FatigueAssessment assessment,
-                   long assessmentNanos) {}
+                   long assessmentNanos, DistractionReading distraction) {}
 
     private final SessionAnalysis eyes;
     private final SessionStatistics statistics;
     private final PoseAnalysis pose = new PoseAnalysis();
     private final FatigueAssessmentEngine assessment;
     private final SessionTimeline timeline;
+    private final DistractionTracker distraction = new DistractionTracker();
 
     ObservationPipeline(InputSource.Type source, long started, SessionRecord.Configuration initial) {
         eyes = new SessionAnalysis(initial.eyes(), initial.fatigue());
@@ -35,6 +39,15 @@ final class ObservationPipeline {
                     AssessmentSettings settings, long revision, boolean wasCalibratingPose,
                     EyeMetrics metrics, double mar, HeadPoseEstimate estimate, FrameTime time,
                     double fps, long published, boolean measure) {
+        return observe(control, poseControl, settings, revision, wasCalibratingPose, metrics, mar, estimate, time,
+                fps, published, measure, null, DistractionSettings.defaults());
+    }
+
+    Reading observe(SessionAnalysis.Control control, PoseAnalysis.Control poseControl,
+                    AssessmentSettings settings, long revision, boolean wasCalibratingPose,
+                    EyeMetrics metrics, double mar, HeadPoseEstimate estimate, FrameTime time,
+                    double fps, long published, boolean measure, DistractionTracker.Input vision,
+                    DistractionSettings distractionSettings) {
         var reading = eyes.observe(control, metrics, mar, time.reliable(), fps, time.receivedNanos());
         statistics.observe(metrics, reading.detection(), published, reading.profile(), time.reliable());
         statistics.observeFatigue(reading.fatigue());
@@ -47,13 +60,16 @@ final class ObservationPipeline {
         long start = measure ? System.nanoTime() : 0;
         var result = assessment.observe(observation, settings, revision);
         long assessmentNanos = measure ? System.nanoTime() - start : 0;
+        var attention = vision == null ? null : distraction.observe(vision, head, time.observationNanos(),
+                time.reliable(), gap, distractionSettings);
         timeline.observe(metrics, reading.detection(), reading.calibration(), head, result,
                 new SessionRecord.Configuration(reading.profile(), control.fatigue(), head.settings(),
-                        result.settings(), head.calibration().neutral().orElse(null)));
-        return new Reading(reading, head, result, assessmentNanos);
+                        result.settings(), head.calibration().neutral().orElse(null)), attention);
+        return new Reading(reading, head, result, assessmentNanos, attention);
     }
 
     SessionRecord finish(long ended, SessionRecord.Completion completion) {
-        return timeline.finish(statistics.finish(ended, pose, assessment), completion);
+        var summary = statistics.finish(ended, pose, assessment);
+        return timeline.finish(summary, completion, distraction.finish(summary.mediaMillis().orElse(summary.wallMillis())));
     }
 }

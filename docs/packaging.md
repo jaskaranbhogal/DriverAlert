@@ -7,9 +7,9 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 25)
 ./scripts/package-macos.sh
 ```
 
-The default output is `target/package/DriverAlert.app`. Supply another destination as the first argument to preserve an existing bundle. The build uses the pinned JavaFX 25 macOS arm64 artifacts plus the JavaCV, JavaCPP, OpenBLAS, OpenCV, and FFmpeg Java bindings and arm64 libraries. Other platforms' native archives are excluded. The bundle includes an original native ICNS icon, a camera permission purpose string, the Java runtime, the verified-model setup script and third-party notices. The application identifies itself as `1.0.0-SNAPSHOT`. The macOS bundle uses the numeric version `1.0.0`.
+The default output is `target/package/DriverAlert.app`. Supply another destination as the first argument to preserve an existing bundle. The build uses the pinned JavaFX 25 macOS arm64 artifacts plus the JavaCV, JavaCPP, OpenBLAS, OpenCV, and FFmpeg Java bindings and arm64 libraries. The pinned ONNX Runtime Java archive includes the Apple Silicon CPU libraries used for modern gaze and phone inference. The bundle includes an original native ICNS icon, a camera permission purpose string, the Java runtime, the verified-model setup script and third-party notices. The application identifies itself as `1.0.0-SNAPSHOT`. The macOS bundle uses the numeric version `1.0.0`.
 
-For a local install, place the application where you normally keep local desktop apps. Install the two models independently. The bundle includes neither model file. From the project root, the bundled helper can install the known model versions into the default per-user folder.
+For a local install, place the application where you normally keep local desktop apps. Install the verified model files independently. Model weights are kept outside the app image. From the project root, the bundled helper can install the known model versions into the default per-user folder.
 
 ```bash
 ./target/package/DriverAlert.app/Contents/app/download-models.sh \

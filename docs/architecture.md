@@ -16,7 +16,7 @@ flowchart LR
 
 | Area | Entry points and responsibilities |
 | --- | --- |
-| Capture and vision | `FrameSource` exposes native BGR frames and reliable source timestamps. `VideoFileSource` paces local playback by default. `MonitoringService` verifies models and owns capture, face detection, one landmark fit, pose geometry and preview conversion. |
+| Capture and vision | `FrameSource` exposes native BGR frames and reliable source timestamps. `VideoFileSource` paces local playback by default. `MonitoringService` verifies models and owns capture, provider selection, one landmark fit, pose geometry, optional sampled phone inference, and preview conversion. |
 | Temporal analysis | `ObservationPipeline` runs `SessionAnalysis`, `PoseAnalysis`, `FatigueAssessmentEngine`, statistics and analytics. Settings enter through synchronized controls and apply at the next observation. The worker owns detector state and copies the BGRA preview before publication. |
 | Presentation and alerts | `DashboardController` polls one immutable snapshot and applies the watchdog when a camera stalls. Tabs reuse the same instance. `AlertCoordinator` gives direct EAR warnings priority and the Java Sound service owns playback. |
 | History | `SessionTimeline` observes all published worker frames before dashboard polling. `SessionRecord` snapshots the bounded collections at stop, EOF or failure. Existing summary callers see only completed sessions. `SessionHistoryService` serializes preference, repository and export operations on a dedicated worker. |
