@@ -11,9 +11,16 @@ import com.driveralert.model.HeadPoseMetrics;
 import com.driveralert.model.HeadPoseSettings;
 import com.driveralert.model.SessionSummary;
 import com.driveralert.detection.DrowsinessDetector;
+import com.driveralert.export.SessionExports;
+import com.driveralert.service.ObservationReplay;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalLong;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 public class SessionTimelineTest {
@@ -26,6 +33,28 @@ public class SessionTimelineTest {
         return new SessionSummary(InputSource.Type.VIDEO, duration, OptionalLong.of(duration), 0, 0, 0,
                 OptionalLong.empty(), Double.NaN, OptionalLong.empty(), OptionalLong.empty(),
                 Double.NaN, DetectionProfile.defaults(), false, false);
+    }
+
+    @Test
+    void recordsCompletedYawnDurationWithoutSuppressingEyeWarnings(@TempDir Path reports) throws IOException {
+        var observations = new ArrayList<ObservationReplay.Sample>();
+        for (int time = 0; time <= 4500; time += 100) {
+            double mar = time >= 1300 && time < 2800 ? .60 : .20;
+            double ear = time >= 1800 && time < 4100 ? .10 : .30;
+            observations.add(new ObservationReplay.Sample(time, true, ear, mar, null));
+        }
+        var session = ObservationReplay.run(observations, defaults());
+        var yawns = session.events().stream().filter(event -> event.type() == SessionEvent.Type.YAWN).toList();
+        assertEquals(1, yawns.size());
+        assertEquals(SessionEvent.State.COMPLETED, yawns.getFirst().state());
+        assertEquals(2800, yawns.getFirst().timeMillis());
+        assertEquals(1500, yawns.getFirst().durationMillis());
+        assertEquals(1, session.summary().fatigue().potentialYawns());
+        assertEquals(1, session.events().stream().filter(event -> event.type() == SessionEvent.Type.EAR_WARNING).count());
+        assertTrue(session.events().stream().noneMatch(event -> event.type() == SessionEvent.Type.BLINK));
+        var eventCsv = reports.resolve("events.csv");
+        SessionExports.write(eventCsv, SessionExports.Format.EVENTS, List.of(session));
+        assertTrue(Files.readString(eventCsv).contains("\"YAWN\",\"2800\",\"1500\",\"COMPLETED\""));
     }
 
     @Test
