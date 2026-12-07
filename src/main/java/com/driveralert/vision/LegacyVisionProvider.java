@@ -11,6 +11,7 @@ public final class LegacyVisionProvider implements VisionProvider {
     private final FaceDetector detector;
     private final LandmarkDetector landmarks;
     private final Mat gray;
+    private boolean previouslyOneFace;
 
     public LegacyVisionProvider(Path face, Path model) throws IOException {
         detector = new FaceDetector(face);
@@ -28,9 +29,10 @@ public final class LegacyVisionProvider implements VisionProvider {
 
     @Override public Reading observe(Mat frame, RectVector faces) {
         long start = System.nanoTime();
-        detector.detect(frame, gray, faces);
+        detector.detect(frame, gray, faces, previouslyOneFace);
+        previouslyOneFace = faces.size() == 1;
         long duration = System.nanoTime() - start;
-        if (faces.size() != 1) return Reading.empty(duration);
+        if (!previouslyOneFace) return Reading.empty(duration);
         start = System.nanoTime();
         var points = landmarks.fit(frame, faces);
         return new Reading(points, List.of(), Double.NaN, duration, System.nanoTime() - start);

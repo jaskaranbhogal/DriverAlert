@@ -41,6 +41,7 @@ import javafx.animation.AnimationTimer;
 import javafx.beans.binding.Bindings;
 import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
@@ -54,9 +55,12 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
@@ -74,12 +78,15 @@ public final class DashboardController implements AutoCloseable {
     private static final String PHONE = "Phone confidence";
     private static final PseudoClass AVAILABLE = PseudoClass.getPseudoClass("available");
     private static final PseudoClass UNAVAILABLE_SOURCE = PseudoClass.getPseudoClass("unavailable");
+    private static final PseudoClass PENDING = PseudoClass.getPseudoClass("pending");
     private static final PseudoClass CAUTION = PseudoClass.getPseudoClass("caution");
     private static final PseudoClass CRITICAL = PseudoClass.getPseudoClass("critical");
     private static final long CHART_INTERVAL = TimeUnit.MILLISECONDS.toNanos(100);
 
     @FXML private Pane dashboard;
     @FXML private Pane previewPane;
+    @FXML private Pane cameraPanel;
+    @FXML private ScrollPane telemetryScroll;
     @FXML private ImageView preview;
     @FXML private Label previewPlaceholder;
     @FXML private Button startButton;
@@ -150,6 +157,8 @@ public final class DashboardController implements AutoCloseable {
     @FXML private Label calibrationMessage;
     @FXML private Label sensitivityValue;
     @FXML private Label settingsMessage;
+    @FXML private Label settingsState;
+    private boolean loadingSettings;
     @FXML private ProgressBar calibrationBar;
     @FXML private ChoiceBox<Mode> thresholdMode;
     @FXML private TextField manualClose;
@@ -174,6 +183,7 @@ public final class DashboardController implements AutoCloseable {
     private final EarChart researchChart = new EarChart();
     private final Label eyeCoverage = text(UNAVAILABLE, "muted");
     private final Label mouthCoverage = text(UNAVAILABLE, "muted");
+    private final Label settingsProfile = text("", "muted");
     private final Label settingsClose = text(UNAVAILABLE, "metric-value");
     private final Label settingsReopen = text(UNAVAILABLE, "metric-value");
     private final Label researchDistraction = text("", "muted");
@@ -239,7 +249,9 @@ public final class DashboardController implements AutoCloseable {
         previewReadouts.visibleProperty().bind(preview.imageProperty().isNotNull());
         previewFps.textProperty().bind(processingFps.textProperty());
         previewPane.prefHeightProperty().bind(Bindings.createDoubleBinding(
-                () -> Math.clamp(previewPane.getWidth() * .50, 190, 425), previewPane.widthProperty()));
+                () -> Math.clamp(Math.min(previewPane.getWidth() * .50, dashboard.getHeight() * .38), 170, 425),
+                previewPane.widthProperty(), dashboard.heightProperty()));
+        scrollAlongside(cameraPanel, telemetryScroll);
         earChart.setWindowSeconds(15);
         researchChart.setWindowSeconds(15);
         graphPanel.visibleProperty().bind(showGraph.selectedProperty());
@@ -287,6 +299,12 @@ public final class DashboardController implements AutoCloseable {
         });
         sensitivity.valueProperty().addListener((observable, previous, value) ->
                 sensitivityValue.setText(String.format(Locale.ROOT, "Sensitivity %+d%%", Math.round(value.doubleValue()))));
+        for (var field : new TextField[] {manualClose, manualReopen, cautionDuration, warningDuration,
+                mouthOpenThreshold, mouthCloseThreshold, yawnDuration, rollingWindow, minimumValid, minimumCoverage}) {
+            field.textProperty().addListener(observable -> markSettingsEdited());
+        }
+        thresholdMode.valueProperty().addListener(observable -> markSettingsEdited());
+        sensitivity.valueProperty().addListener(observable -> markSettingsEdited());
         refresh();
         timer.start();
     }
@@ -307,7 +325,7 @@ public final class DashboardController implements AutoCloseable {
                         + "See docs/evaluation.md for recording conditions, commands and interpretation.", "muted")));
     }
 
-    public ScrollPane cameraSettingsPage() {
+    public VBox cameraSettingsPage() {
         var settingsPreview = new ImageView();
         settingsPreview.setAccessibleText("Current camera or recording preview");
         settingsPreview.imageProperty().bind(preview.imageProperty());
@@ -327,13 +345,42 @@ public final class DashboardController implements AutoCloseable {
         var cancel = linkedButton(cancelCalibration);
         cancel.visibleProperty().bind(cancelCalibration.visibleProperty());
         cancel.managedProperty().bind(cancel.visibleProperty());
-        var calibration = card("Eye closure calibration", copy(activeThresholds),
+        var calibrationProgress = new ProgressBar();
+        calibrationProgress.setAccessibleText(calibrationBar.getAccessibleText());
+        calibrationProgress.progressProperty().bind(calibrationBar.progressProperty());
+        calibrationProgress.visibleProperty().bind(calibrationBar.visibleProperty());
+        calibrationProgress.managedProperty().bind(calibrationProgress.visibleProperty());
+        var calibration = card("Eye closure calibration", settingsProfile,
                 metrics(metric("Close threshold", settingsClose), metric("Reopen threshold", settingsReopen)),
-                new FlowPane(7, 6, calibrate, cancel), copy(calibrationMessage));
+                new FlowPane(7, 6, calibrate, cancel), calibrationProgress, copy(calibrationMessage));
         var sourcePreview = card("Source preview", previewFrame, copy(previewSource), copy(processingFps));
-        return page(header("Camera settings", "Choose an input and review the active calibration profile."),
-                columns(60, new VBox(12, input, calibration), sourcePreview),
-                card("Monitoring settings", settingsPanel));
+        sourcePreview.setId("settingsSourcePreview");
+        var scroll = new ScrollPane(new VBox(12, input, calibration, card("Monitoring settings", settingsPanel)));
+        scroll.setId("cameraSettingsScroll");
+        scroll.setAccessibleText("Input, calibration and monitoring settings");
+        scroll.getStyleClass().add("monitoring-viewport");
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setFitToWidth(true);
+        scroll.setMinSize(0, 0);
+        var columns = columns(60, scroll, sourcePreview);
+        GridPane.setFillHeight(scroll, true);
+        GridPane.setVgrow(scroll, Priority.ALWAYS);
+        var page = new VBox(12, header("Camera settings", "Choose an input and review the active calibration profile."), columns);
+        page.getStyleClass().add("workspace-page");
+        page.setMinSize(0, 0);
+        VBox.setVgrow(columns, Priority.ALWAYS);
+        scrollAlongside(sourcePreview, scroll);
+        return page;
+    }
+
+    private static void scrollAlongside(Node pinned, ScrollPane scroll) {
+        pinned.addEventHandler(ScrollEvent.SCROLL, event -> {
+            double travel = scroll.getContent().getLayoutBounds().getHeight() - scroll.getViewportBounds().getHeight();
+            if (travel > 0 && event.getDeltaY() != 0 && !event.isControlDown()) {
+                scroll.setVvalue(Math.clamp(scroll.getVvalue() - event.getDeltaY() / travel, 0, 1));
+                event.consume();
+            }
+        });
     }
 
     private static void fitPreview(ImageView image, Pane frame) {
@@ -433,8 +480,10 @@ public final class DashboardController implements AutoCloseable {
                     manual ? Double.parseDouble(manualReopen.getText().trim()) : 0,
                     (int) Math.round(sensitivity.getValue()), Long.parseLong(cautionDuration.getText().trim()),
                     Long.parseLong(warningDuration.getText().trim())), fatigue);
-            settingsMessage.setText("Detection settings applied.");
+            setSettingsPending(false);
+            settingsMessage.setVisible(false);
             refresh();
+            return;
         } catch (NumberFormatException e) {
             settingsMessage.setText("Enter numerical thresholds and coverage, and whole-number durations in the listed units.");
         } catch (ArithmeticException e) {
@@ -450,8 +499,9 @@ public final class DashboardController implements AutoCloseable {
         var defaults = DetectionProfile.defaults();
         savedCalibration = null;
         monitoring.configure(defaults, FatigueSettings.defaults());
-        loadDetectionSettings(defaults);
-        loadFatigueSettings(FatigueSettings.defaults());
+        displayedProfile = null;
+        displayedFatigueSettings = null;
+        setSettingsPending(false);
         settingsMessage.setText("Detection defaults restored.");
         settingsMessage.setVisible(true);
         refresh();
@@ -486,15 +536,18 @@ public final class DashboardController implements AutoCloseable {
     }
 
     private void loadDetectionSettings(DetectionProfile profile) {
+        loadingSettings = true;
         thresholdMode.setValue(profile.mode());
         manualClose.setText(Double.toString(profile.base().closureThreshold()));
         manualReopen.setText(Double.toString(profile.base().reopeningThreshold()));
         cautionDuration.setText(Long.toString(profile.base().cautionMillis()));
         warningDuration.setText(Long.toString(profile.base().warningMillis()));
         sensitivity.setValue(profile.sensitivityPercent());
+        loadingSettings = false;
     }
 
     private void loadFatigueSettings(FatigueSettings settings) {
+        loadingSettings = true;
         mouthOpenThreshold.setText(Double.toString(settings.mouthOpenThreshold()));
         mouthCloseThreshold.setText(Double.toString(settings.mouthCloseThreshold()));
         yawnDuration.setText(Long.toString(settings.minimumYawnMillis()));
@@ -502,6 +555,20 @@ public final class DashboardController implements AutoCloseable {
         minimumValid.setText(Long.toString(settings.minimumValidMillis() / 1000));
         minimumCoverage.setText(java.math.BigDecimal.valueOf(settings.minimumCoverage())
                 .movePointRight(2).stripTrailingZeros().toPlainString());
+        loadingSettings = false;
+    }
+
+    private void markSettingsEdited() {
+        if (!loadingSettings) {
+            setSettingsPending(true);
+            settingsMessage.setVisible(false);
+        }
+    }
+
+    private void setSettingsPending(boolean pending) {
+        settingsState.setText(pending ? "Unapplied changes. Select Apply to update detection."
+                : "Detection settings are applied.");
+        settingsState.pseudoClassStateChanged(PENDING, pending);
     }
 
     private static double number(TextField field) {
@@ -556,10 +623,10 @@ public final class DashboardController implements AutoCloseable {
             posePanel.update(pose, running, snapshot.source().isVideo());
             assessmentPanel.update(currentAssessment);
             renderScore(displayedStatus);
-            researchDistraction.setText(distractionPanel.getText());
             researchPose.setText(posePanel.getText());
             var vision = snapshot.visionAt(now);
             distractionPanel.show(vision, currentDistraction, running, snapshot.source().isVideo());
+            researchDistraction.setText(distractionPanel.getText());
             activeVisionProvider.setText(vision.active() == null ? ""
                     : vision.active() == com.driveralert.model.VisionSettings.Provider.MODERN
                     ? "Vision · YuNet / Face Mesh" : "Vision · Haar / LBF");
@@ -905,7 +972,8 @@ public final class DashboardController implements AutoCloseable {
                 + settingsReopen.getText());
         String baseline = profile.mode() == Mode.CALIBRATED
                 ? String.format(Locale.ROOT, " · Baseline %.3f", profile.baselineEar()) : "";
-        activeThresholds.setText(String.format(Locale.ROOT, "%s · Close %.3f · Reopen %.3f%s",
+        settingsProfile.setText("Active profile · " + modeLabel(profile.mode()) + baseline);
+        activeThresholds.setText(String.format(Locale.ROOT, "Active EAR · %s · Close %.3f · Reopen %.3f%s",
                 modeLabel(profile.mode()), settings.closureThreshold(), settings.reopeningThreshold(), baseline));
 
         var progress = snapshot.calibration();

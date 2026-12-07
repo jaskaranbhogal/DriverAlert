@@ -595,7 +595,7 @@
     -fx-font-size: 17px;
     -fx-font-weight: bold;
 }
-.telemetry .metric { -fx-padding: 5 8; }
+.telemetry .metric { -fx-padding: 4 8; }
 .telemetry .metric-value { -fx-font-size: 15px; }
 .telemetry .muted { -fx-font-size: 11px; }
 .score-value {
@@ -614,7 +614,7 @@
     -fx-border-color: #754459;
 }
 .score-card:critical .score-value, .score-card:critical .readout-chip { -fx-text-fill: #ffc0c6; }
-.score-card { -fx-padding: 9; }
+.workspace .score-card { -fx-padding: 9 11; }
 .score-card > .progress-bar > .track { -fx-background-color: #273d4e; }
 .score-card > .progress-bar > .bar { -fx-background-color: #6bdab0; }
 .score-card > .progress-bar { -fx-pref-height: 8; }
@@ -667,3 +667,19 @@
 }
 .workspace .table-view .show-hide-columns-button { -fx-background-color: #1b2a3a; }
 .workspace .table-view .show-hide-column-image { -fx-background-color: #c1d3e5; }
+
+.settings-state {
+    -fx-background-color: #172737;
+    -fx-background-radius: 5;
+    -fx-padding: 5 8;
+    -fx-text-fill: #c1d3e5;
+}
+
+.settings-state:pending {
+    -fx-background-color: #302519;
+    -fx-text-fill: #ffd08a;
+}
+
+.workspace .monitoring-viewport > .scroll-bar:vertical {
+    -fx-pref-width: 10;
+}

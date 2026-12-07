@@ -5,7 +5,6 @@
 <?import com.driveralert.ui.FatigueAssessmentPanel?>
 <?import com.driveralert.ui.HeadPosePanel?>
 <?import com.driveralert.ui.PoseOverlay?>
-<?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.ChoiceBox?>
@@ -76,6 +75,7 @@
                 <TextField fx:id="minimumCoverage" prefColumnCount="5" accessibleText="Coverage (%)"/>
             </FlowPane>
         </TitledPane>
+        <Label fx:id="settingsState" text="Detection settings are applied." styleClass="settings-state" wrapText="true"/>
         <Label fx:id="settingsMessage" styleClass="muted" wrapText="true" visible="false"
                managed="${settingsMessage.visible}"/>
         <Label fx:id="audioNote" styleClass="muted" visible="false" managed="${audioNote.visible}" wrapText="true"/>
@@ -89,64 +89,65 @@
         <Button fx:id="stopButton" text="Stop" accessibleText="Stop Monitoring" onAction="#stopMonitoring"/>
         <Button fx:id="startButton" text="Start" accessibleText="Start Monitoring" onAction="#startMonitoring" styleClass="primary"/>
     </HBox>
-    <ScrollPane fx:id="monitoringViewport" styleClass="monitoring-viewport" VBox.vgrow="ALWAYS"
-                fitToWidth="true" hbarPolicy="NEVER" minHeight="0" accessibleText="Preview and monitoring metrics">
-        <VBox spacing="12" styleClass="live-content">
-            <HBox fx:id="statusPanel" alignment="CENTER_LEFT" spacing="12" styleClass="status-panel">
-        <Region styleClass="status-dot"/>
-        <VBox spacing="3" HBox.hgrow="ALWAYS">
-            <Label fx:id="detectionStatus" styleClass="status-title" wrapText="true"/>
-            <Label fx:id="statusDetail" styleClass="muted" wrapText="true"/>
-        </VBox>
-    </HBox>
+    <VBox spacing="12" styleClass="live-content" VBox.vgrow="ALWAYS" minHeight="0">
+        <HBox fx:id="statusPanel" alignment="CENTER_LEFT" spacing="12" styleClass="status-panel">
+            <Region styleClass="status-dot"/>
+            <VBox spacing="3" HBox.hgrow="ALWAYS">
+                <Label fx:id="detectionStatus" styleClass="status-title" wrapText="true"/>
+                <Label fx:id="statusDetail" styleClass="muted" wrapText="true"/>
+            </VBox>
+        </HBox>
 
-            <GridPane hgap="12" styleClass="live-columns">
-                <columnConstraints>
-                    <ColumnConstraints percentWidth="67" fillWidth="true"/>
-                    <ColumnConstraints percentWidth="33" fillWidth="true"/>
-                </columnConstraints>
-                <VBox GridPane.valignment="TOP" styleClass="panel,camera-panel" spacing="8">
-                    <HBox alignment="CENTER_LEFT" spacing="8">
-                        <Label text="Driver camera" styleClass="section-title"/>
-                        <Region HBox.hgrow="ALWAYS"/>
-                        <Label fx:id="previewSource" styleClass="readout-chip"/>
-                    </HBox>
-                    <StackPane fx:id="previewPane" styleClass="preview" minHeight="170" prefHeight="330">
-                        <ImageView fx:id="preview" managed="false" preserveRatio="true" smooth="true" accessibleText="Monitoring input preview"/>
-                        <PoseOverlay fx:id="poseOverlay"/>
-                        <VBox fx:id="previewEmpty" alignment="CENTER" spacing="6" mouseTransparent="true">
-                            <Label fx:id="previewPlaceholder" wrapText="true" styleClass="preview-placeholder"/>
-                            <Label fx:id="previewHint" wrapText="true" styleClass="muted"/>
-                        </VBox>
-                        <VBox fx:id="previewReadouts" spacing="5" mouseTransparent="true" visible="false" styleClass="preview-readouts">
-                            <HBox alignment="CENTER_LEFT" spacing="6">
-                                <Label fx:id="cameraBadge" styleClass="preview-chip"/>
-                                <Region HBox.hgrow="ALWAYS"/>
-                                <Label fx:id="faceStatus" styleClass="preview-chip"/>
-                            </HBox>
-                            <Region VBox.vgrow="ALWAYS"/>
-                            <HBox alignment="CENTER_LEFT" spacing="6">
-                                <Label fx:id="previewFps" styleClass="preview-chip"/>
-                                <Region HBox.hgrow="ALWAYS"/>
-                                <Label fx:id="landmarkCount" styleClass="preview-chip"/>
-                            </HBox>
-                        </VBox>
-                    </StackPane>
-                    <FlowPane hgap="6" vgap="6">
-                        <Button fx:id="webcamButton" text="Webcam" onAction="#chooseWebcam"/>
-                        <Button fx:id="videoButton" text="Open video…" onAction="#chooseVideo"/>
-                        <Button fx:id="calibrateButton" text="Calibrate" onAction="#calibrate"/>
-                        <Button fx:id="cancelCalibration" text="Cancel" onAction="#cancelCalibration" visible="false" managed="${cancelCalibration.visible}"/>
-                        <Button fx:id="summaryButton" text="Last summary" onAction="#showSummary" disable="true"/>
-                    </FlowPane>
-                    <Label fx:id="activeThresholds" styleClass="meta" wrapText="true"/>
-                    <ProgressBar fx:id="calibrationBar" prefWidth="120" visible="false" managed="${calibrationBar.visible}" accessibleText="Calibration progress"/>
-                    <Label fx:id="calibrationMessage" styleClass="muted" visible="false" managed="${calibrationMessage.visible}" wrapText="true"/>
-                    <Label fx:id="activeVisionProvider" styleClass="muted" wrapText="true"/>
-                    <HBox fx:id="overlayLegend" visible="false" managed="false"/>
-                    <Label fx:id="errorMessage" styleClass="error-message" visible="false" wrapText="true" maxWidth="Infinity" minHeight="-Infinity"/>
-                </VBox>
-                <VBox GridPane.columnIndex="1" spacing="9" styleClass="telemetry">
+        <GridPane hgap="12" styleClass="live-columns">
+            <columnConstraints>
+                <ColumnConstraints percentWidth="67" fillWidth="true"/>
+                <ColumnConstraints percentWidth="33" fillWidth="true"/>
+            </columnConstraints>
+            <VBox fx:id="cameraPanel" GridPane.valignment="TOP" GridPane.fillHeight="false" styleClass="panel,camera-panel" spacing="8">
+                <HBox alignment="CENTER_LEFT" spacing="8">
+                    <Label text="Driver camera" styleClass="section-title"/>
+                    <Region HBox.hgrow="ALWAYS"/>
+                    <Label fx:id="previewSource" styleClass="readout-chip"/>
+                </HBox>
+                <StackPane fx:id="previewPane" styleClass="preview" minHeight="170" prefHeight="330">
+                    <ImageView fx:id="preview" managed="false" preserveRatio="true" smooth="true" accessibleText="Monitoring input preview"/>
+                    <PoseOverlay fx:id="poseOverlay"/>
+                    <VBox fx:id="previewEmpty" alignment="CENTER" spacing="6" mouseTransparent="true">
+                        <Label fx:id="previewPlaceholder" wrapText="true" styleClass="preview-placeholder"/>
+                        <Label fx:id="previewHint" wrapText="true" styleClass="muted"/>
+                    </VBox>
+                    <VBox fx:id="previewReadouts" spacing="5" mouseTransparent="true" visible="false" styleClass="preview-readouts">
+                        <HBox alignment="CENTER_LEFT" spacing="6">
+                            <Label fx:id="cameraBadge" styleClass="preview-chip"/>
+                            <Region HBox.hgrow="ALWAYS"/>
+                            <Label fx:id="faceStatus" styleClass="preview-chip" wrapText="true" maxWidth="220"/>
+                        </HBox>
+                        <Region VBox.vgrow="ALWAYS"/>
+                        <HBox alignment="CENTER_LEFT" spacing="6">
+                            <Label fx:id="previewFps" styleClass="preview-chip"/>
+                            <Region HBox.hgrow="ALWAYS"/>
+                            <Label fx:id="landmarkCount" styleClass="preview-chip"/>
+                        </HBox>
+                    </VBox>
+                </StackPane>
+                <FlowPane hgap="6" vgap="6">
+                    <Button fx:id="webcamButton" text="Webcam" onAction="#chooseWebcam"/>
+                    <Button fx:id="videoButton" text="Open video…" onAction="#chooseVideo"/>
+                    <Button fx:id="calibrateButton" text="Calibrate" onAction="#calibrate"/>
+                    <Button fx:id="cancelCalibration" text="Cancel" onAction="#cancelCalibration" visible="false" managed="${cancelCalibration.visible}"/>
+                    <Button fx:id="summaryButton" text="Last summary" onAction="#showSummary" disable="true"/>
+                </FlowPane>
+                <Label fx:id="activeThresholds" styleClass="meta" wrapText="true"/>
+                <ProgressBar fx:id="calibrationBar" prefWidth="120" visible="false" managed="${calibrationBar.visible}" accessibleText="Calibration progress"/>
+                <Label fx:id="calibrationMessage" styleClass="muted" visible="false" managed="${calibrationMessage.visible}" wrapText="true"/>
+                <Label fx:id="activeVisionProvider" styleClass="muted" wrapText="true"/>
+                <HBox fx:id="overlayLegend" visible="false" managed="false"/>
+                <Label fx:id="errorMessage" styleClass="error-message" visible="false" wrapText="true" maxWidth="Infinity" minHeight="-Infinity"/>
+            </VBox>
+            <ScrollPane fx:id="telemetryScroll" GridPane.columnIndex="1" styleClass="monitoring-viewport"
+                        fitToWidth="true" hbarPolicy="NEVER" minHeight="0" prefHeight="0"
+                        accessibleText="Fatigue, distraction and head pose details">
+                <VBox spacing="8" styleClass="telemetry" minWidth="0">
                     <VBox fx:id="assessmentCard" spacing="5" styleClass="panel,score-card">
                         <HBox alignment="CENTER_LEFT" spacing="6">
                             <Label fx:id="scoreHeading" text="Fatigue assessment" styleClass="section-title" wrapText="true"/>
@@ -158,80 +159,85 @@
                         <ProgressBar fx:id="scoreGauge" maxWidth="Infinity" visible="false" managed="${scoreGauge.visible}" accessibleText="Fatigue score out of 100"/>
                         <FatigueAssessmentPanel fx:id="assessmentPanel"/>
                     </VBox>
-                <VBox styleClass="panel,metrics-panel" spacing="8">
-                    <HBox alignment="CENTER_LEFT" spacing="8">
-                        <Label text="Fatigue indicators" styleClass="section-title" wrapText="true"/>
-                        <Region HBox.hgrow="ALWAYS"/>
-                        <Label fx:id="mouthStatus" styleClass="readout-chip" wrapText="true" maxWidth="96"/>
-                    </HBox>
-                    <GridPane hgap="7" vgap="7">
-                        <columnConstraints>
-                            <ColumnConstraints percentWidth="50"/>
-                            <ColumnConstraints percentWidth="50"/>
-                        </columnConstraints>
-                        <VBox GridPane.rowIndex="0" GridPane.columnIndex="0" styleClass="metric">
-                            <Label text="Current MAR" styleClass="metric-label" wrapText="true"/>
-                            <Label fx:id="currentMar" styleClass="metric-value"/>
-                        </VBox>
-                        <VBox GridPane.rowIndex="0" GridPane.columnIndex="1" styleClass="metric">
-                            <Label text="Mouth open" styleClass="metric-label" wrapText="true"/>
-                            <Label fx:id="mouthDuration" styleClass="metric-value"/>
-                        </VBox>
-                        <VBox GridPane.rowIndex="1" GridPane.columnIndex="0" styleClass="metric">
-                            <Label text="Potential yawns" styleClass="metric-label" wrapText="true"/>
-                            <Label fx:id="potentialYawns" styleClass="metric-value"/>
-                        </VBox>
-                        <VBox GridPane.rowIndex="1" GridPane.columnIndex="1" styleClass="metric">
-                            <Label text="Rolling eye closure" styleClass="metric-label" wrapText="true"/>
-                            <Label fx:id="rollingClosure" styleClass="metric-value"/>
-                        </VBox>
-                        <VBox GridPane.rowIndex="2" GridPane.columnIndex="0" styleClass="metric">
-                            <Label text="Blinks / min" styleClass="metric-label" wrapText="true"/>
-                            <Label fx:id="blinkRate" styleClass="metric-value"/>
-                        </VBox>
-                        <VBox GridPane.rowIndex="2" GridPane.columnIndex="1" styleClass="metric">
-                            <Label text="Avg. blink" styleClass="metric-label" wrapText="true"/>
-                            <Label fx:id="averageBlink" styleClass="metric-value"/>
-                        </VBox>
-                    </GridPane>
-                    <Label fx:id="fatigueCoverage" styleClass="muted" wrapText="true"/>
-                </VBox>
+                    <VBox styleClass="panel,metrics-panel" spacing="6">
+                        <HBox alignment="CENTER_LEFT" spacing="8">
+                            <Label text="Fatigue indicators" styleClass="section-title" wrapText="true"/>
+                            <Region HBox.hgrow="ALWAYS"/>
+                            <Label fx:id="mouthStatus" styleClass="readout-chip" wrapText="true" maxWidth="96"/>
+                        </HBox>
+                        <GridPane hgap="7" vgap="6">
+                            <columnConstraints>
+                                <ColumnConstraints percentWidth="50"/>
+                                <ColumnConstraints percentWidth="50"/>
+                            </columnConstraints>
+                            <VBox GridPane.rowIndex="0" GridPane.columnIndex="0" styleClass="metric">
+                                <Label text="Current MAR" styleClass="metric-label" wrapText="true"/>
+                                <Label fx:id="currentMar" styleClass="metric-value"/>
+                            </VBox>
+                            <VBox GridPane.rowIndex="0" GridPane.columnIndex="1" styleClass="metric">
+                                <Label text="Mouth open" styleClass="metric-label" wrapText="true"/>
+                                <Label fx:id="mouthDuration" styleClass="metric-value"/>
+                            </VBox>
+                            <VBox GridPane.rowIndex="1" GridPane.columnIndex="0" styleClass="metric">
+                                <Label text="Potential yawns" styleClass="metric-label" wrapText="true"/>
+                                <Label fx:id="potentialYawns" styleClass="metric-value"/>
+                            </VBox>
+                            <VBox GridPane.rowIndex="1" GridPane.columnIndex="1" styleClass="metric">
+                                <Label text="Rolling eye closure" styleClass="metric-label" wrapText="true"/>
+                                <Label fx:id="rollingClosure" styleClass="metric-value"/>
+                            </VBox>
+                            <VBox GridPane.rowIndex="2" GridPane.columnIndex="0" styleClass="metric">
+                                <Label text="Blinks / min" styleClass="metric-label" wrapText="true"/>
+                                <Label fx:id="blinkRate" styleClass="metric-value"/>
+                            </VBox>
+                            <VBox GridPane.rowIndex="2" GridPane.columnIndex="1" styleClass="metric">
+                                <Label text="Avg. blink" styleClass="metric-label" wrapText="true"/>
+                                <Label fx:id="averageBlink" styleClass="metric-value"/>
+                            </VBox>
+                        </GridPane>
+                        <Label fx:id="fatigueCoverage" styleClass="muted" wrapText="true"/>
+                    </VBox>
 
                     <VBox styleClass="inspector-group">
                         <DistractionPanel fx:id="distractionPanel"/>
                         <HeadPosePanel fx:id="posePanel"/>
                     </VBox>
                 </VBox>
-            </GridPane>
-            <GridPane hgap="8" styleClass="session-metrics">
-                <columnConstraints>
-                    <ColumnConstraints percentWidth="25"/><ColumnConstraints percentWidth="25"/>
-                    <ColumnConstraints percentWidth="25"/><ColumnConstraints percentWidth="25"/>
-                </columnConstraints>
-                <VBox styleClass="metric"><Label text="Blinks" styleClass="metric-label"/><Label fx:id="blinkCount" styleClass="metric-value"/></VBox>
-                <VBox GridPane.columnIndex="1" styleClass="metric"><Label text="Safety alerts" styleClass="metric-label"/><Label fx:id="warningCount" styleClass="metric-value"/></VBox>
-                <VBox GridPane.columnIndex="2" styleClass="metric"><Label text="Frame rate" styleClass="metric-label"/><Label fx:id="processingFps" styleClass="metric-value"/></VBox>
-                <VBox GridPane.columnIndex="3" styleClass="metric"><Label text="Session duration" styleClass="metric-label"/><Label fx:id="sessionDuration" styleClass="metric-value"/></VBox>
-            </GridPane>
-            <VBox fx:id="graphPanel" styleClass="panel,chart-panel" spacing="3">
-                <HBox alignment="CENTER_LEFT" spacing="8">
-                    <VBox HBox.hgrow="ALWAYS" spacing="2">
-                        <Label text="Live signal" styleClass="section-title"/>
-                        <Label fx:id="chartContext" styleClass="meta" wrapText="true"/>
-                    </VBox>
-                    <HBox fx:id="singleTraceLegend" alignment="CENTER_LEFT" spacing="5">
-                        <Region styleClass="legend-line,trace-line"/>
-                        <Label fx:id="chartLabel" styleClass="muted"/>
+            </ScrollPane>
+        </GridPane>
+        <ScrollPane fx:id="monitoringViewport" styleClass="monitoring-viewport" VBox.vgrow="ALWAYS"
+                    fitToWidth="true" hbarPolicy="NEVER" minHeight="0" accessibleText="Session metrics and live signal">
+            <VBox spacing="12" minWidth="0">
+                <GridPane hgap="8" styleClass="session-metrics">
+                    <columnConstraints>
+                        <ColumnConstraints percentWidth="25"/><ColumnConstraints percentWidth="25"/>
+                        <ColumnConstraints percentWidth="25"/><ColumnConstraints percentWidth="25"/>
+                    </columnConstraints>
+                    <VBox styleClass="metric"><Label text="Blinks" styleClass="metric-label"/><Label fx:id="blinkCount" styleClass="metric-value"/></VBox>
+                    <VBox GridPane.columnIndex="1" styleClass="metric"><Label text="Safety alerts" styleClass="metric-label"/><Label fx:id="warningCount" styleClass="metric-value"/></VBox>
+                    <VBox GridPane.columnIndex="2" styleClass="metric"><Label text="Frame rate" styleClass="metric-label"/><Label fx:id="processingFps" styleClass="metric-value"/></VBox>
+                    <VBox GridPane.columnIndex="3" styleClass="metric"><Label text="Session duration" styleClass="metric-label"/><Label fx:id="sessionDuration" styleClass="metric-value"/></VBox>
+                </GridPane>
+                <VBox fx:id="graphPanel" styleClass="panel,chart-panel" spacing="3">
+                    <HBox alignment="CENTER_LEFT" spacing="8">
+                        <VBox HBox.hgrow="ALWAYS" spacing="2">
+                            <Label text="Live signal" styleClass="section-title"/>
+                            <Label fx:id="chartContext" styleClass="meta" wrapText="true"/>
+                        </VBox>
+                        <HBox fx:id="singleTraceLegend" alignment="CENTER_LEFT" spacing="5">
+                            <Region styleClass="legend-line,trace-line"/>
+                            <Label fx:id="chartLabel" styleClass="muted"/>
+                        </HBox>
+                        <HBox fx:id="thresholdLegend" alignment="CENTER_LEFT" spacing="5">
+                            <Region styleClass="legend-line,threshold-line"/>
+                            <Label fx:id="closureThreshold" styleClass="muted"/>
+                        </HBox>
+                        <ChoiceBox fx:id="chartSeries" accessibleText="Analytics chart series"/>
                     </HBox>
-                    <HBox fx:id="thresholdLegend" alignment="CENTER_LEFT" spacing="5">
-                        <Region styleClass="legend-line,threshold-line"/>
-                        <Label fx:id="closureThreshold" styleClass="muted"/>
-                    </HBox>
-                    <ChoiceBox fx:id="chartSeries" accessibleText="Analytics chart series"/>
-                </HBox>
-                <HBox fx:id="poseChartLegend" visible="false" managed="false"/>
-                <EarChart fx:id="earChart" minHeight="98" prefHeight="105"/>
+                    <HBox fx:id="poseChartLegend" visible="false" managed="false"/>
+                    <EarChart fx:id="earChart" minHeight="98" prefHeight="105"/>
+                </VBox>
             </VBox>
-        </VBox>
-    </ScrollPane>
+        </ScrollPane>
+    </VBox>
 </VBox>

@@ -14,8 +14,6 @@ public final class YawnDetector {
     private long previous;
     private long started;
     private boolean opening;
-    private boolean needsClosure;
-    private boolean confirmed;
     private int count;
     private long longest = -1;
     private long lastCompleted = -1;
@@ -34,7 +32,6 @@ public final class YawnDetector {
     public void breakObservation() {
         hasTimestamp = false;
         opening = false;
-        confirmed = false;
     }
 
     public MouthMetrics observe(double mar, long timestamp, boolean reliable) {
@@ -46,7 +43,6 @@ public final class YawnDetector {
         }
         if (hasTimestamp && gap > maximumGap) {
             opening = false;
-            confirmed = false;
         }
         previous = timestamp;
         hasTimestamp = true;
@@ -56,10 +52,11 @@ public final class YawnDetector {
             if (opening) {
                 lastCompleted = elapsed;
                 longest = Math.max(longest, elapsed);
+                if (elapsed >= minimumDuration) {
+                    count++;
+                }
             }
             opening = false;
-            needsClosure = false;
-            confirmed = false;
             return metrics(Status.NORMAL, mar, 0);
         }
         if (!opening && mar >= settings.mouthOpenThreshold()) {
@@ -70,12 +67,7 @@ public final class YawnDetector {
             return metrics(Status.NORMAL, mar, 0);
         }
         longest = Math.max(longest, elapsed);
-        if (elapsed >= minimumDuration && !needsClosure) {
-            count++;
-            needsClosure = true;
-            confirmed = true;
-        }
-        return metrics(confirmed ? Status.POSSIBLE_YAWN : Status.MOUTH_OPEN,
+        return metrics(elapsed >= minimumDuration ? Status.POSSIBLE_YAWN : Status.MOUTH_OPEN,
                 mar, elapsed);
     }
 

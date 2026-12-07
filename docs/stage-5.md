@@ -8,7 +8,7 @@ The worker uses monotonic capture timestamps for webcam input and normalized pre
 
 Rolling eye closure is an EAR-based PERCLOS approximation. It divides the valid duration classified as closed by the total valid eye duration and multiplies by 100. It uses the existing EAR hysteresis and effective calibrated or manual thresholds. Intervals are clipped at the rolling window boundary. Coverage divides valid duration by elapsed source time since the window started, capped at the configured window length. Unreliable time can reduce coverage without being classified as open or closed.
 
-The experimental defaults are a 60-second window, 10 seconds of valid observations, and 70% coverage. Coverage can appear before the metrics become available. Blink and potential yawn frequencies divide qualifying events in the window by the corresponding valid eye or mouth minutes. Event timestamps are the reopening time for a blink and the confirmation time for a potential yawn. The same minimum time and coverage apply to each channel independently. Reported rates can vary sharply in short samples.
+The experimental defaults are a 60-second window, 10 seconds of valid observations, and 70% coverage. Coverage can appear before the metrics become available. Blink and potential yawn frequencies divide qualifying events in the window by the corresponding valid eye or mouth minutes. Event timestamps are the reopening time for a blink and the observed mouth closure for a completed potential yawn. The same minimum time and coverage apply to each channel independently. Reported rates can vary sharply in short samples.
 
 The worker coalesces adjacent intervals with equivalent states between event boundaries. Each channel retains at most 16,384 intervals. If that limit is reached, old intervals are dropped conservatively from rolling coverage and rates. Session totals are accumulated separately in constant space. Effective EAR threshold changes, gap changes and calibration reset rolling eye history. Rolling setting changes reset both windows. Mouth setting changes reset the mouth window and its pending episode. Completed event counts and summary totals survive configuration changes within the current session.
 
@@ -25,11 +25,11 @@ A missing mouth point, a non-finite coordinate or distance, width below 1e-6 coo
 | Mouth observation | Behavior |
 | --- | --- |
 | Unavailable | Breaks observation continuity and clears current opening and yawn status. |
-| Normal | A sample at or above the opening threshold starts an opening. A sample at or below the closing threshold rearms confirmation. |
+| Normal | A sample at or above the opening threshold starts an opening. A sample at or below the closing threshold ends an opening. |
 | Mouth open | Hysteresis retains an active opening until the closing threshold. The detector measures elapsed reliable time since opening began. |
-| Possible yawn | One event is confirmed on a reliably observed open sample at or beyond the minimum duration. A reliably observed closure is required before another confirmation, including after loss of tracking. |
+| Possible yawn | The current opening has reached the minimum duration. The session count updates on a reliable closing sample. |
 
-Defaults are MAR 0.45 for opening, 0.35 for closure, and 1,500 ms for confirmation. These thresholds need experimental evaluation. A reliable closing sample completes an opening and supplies the completed duration. Interrupted openings can contribute their observed portion to the longest duration. Confirmed counts survive interruption. Talking, laughing, pose, facial hair, and landmark errors can produce or hide similar geometry.
+Defaults are MAR 0.45 for opening, 0.35 for closure, and 1,500 ms for the minimum duration. A reliable closing sample counts the opening once if it meets the minimum, including when it first reaches the boundary at closure. Interrupted openings do not count as yawns. Their observed time can still contribute to the longest opening. Completed counts survive interruption. Talking, laughing, pose, facial hair, and landmark errors can produce or hide similar geometry.
 
 ## Blink and closure statistics
 

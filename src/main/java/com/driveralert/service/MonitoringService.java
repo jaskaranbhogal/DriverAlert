@@ -507,6 +507,11 @@ public final class MonitoringService implements AutoCloseable {
         if (!reading.profile().equals(control.profile())) {
             control = new Control(reading.profile(), control.fatigue(), Action.APPLY);
         }
+        if (timing.reliable() && landmarks > 0 && observation.pose().estimate().isEmpty()) {
+            tracking += estimate == null ? " · pose solve unavailable"
+                    : estimate.normalizedError() > observation.pose().settings().maximumReprojectionError()
+                    ? " · pose fit rejected" : " · pose timing unavailable";
+        }
         latest.set(new Snapshot(State.RUNNING, tracking, landmarks, fps, error, pixels, timing.receivedNanos(),
                 reading.detection(), source, reading.profile(), reading.calibration(), observation.pose(),
                 observation.assessment(), vision, observation.distraction()));

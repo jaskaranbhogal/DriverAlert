@@ -17,10 +17,15 @@ public final class DrowsinessDetector {
     private long cautionNanos;
     private long warningNanos;
     private long maximumGapNanos;
+    private long minimumBlinkNanos;
+    private double clearClosureThreshold;
     private Eyes eyes = Eyes.UNKNOWN;
     private boolean hasTimestamp;
     private long lastTimestamp;
     private long closureStart;
+    private long closingInterval;
+    private boolean previouslyBothOpen;
+    private boolean clearBilateralDip;
     private boolean warned;
     private int warningCount;
 
@@ -36,6 +41,9 @@ public final class DrowsinessDetector {
         cautionNanos = TimeUnit.MILLISECONDS.toNanos(settings.cautionMillis());
         warningNanos = TimeUnit.MILLISECONDS.toNanos(settings.warningMillis());
         maximumGapNanos = TimeUnit.MILLISECONDS.toNanos(settings.maximumObservationGapMillis());
+        minimumBlinkNanos = TimeUnit.MILLISECONDS.toNanos(settings.minimumBlinkMillis());
+        clearClosureThreshold = Math.max(settings.closureThreshold() * .5,
+                settings.closureThreshold() - (settings.reopeningThreshold() - settings.closureThreshold()) * .5);
     }
 
     /** Supply unavailable metrics with the capture timestamp when face or eye tracking fails. */
@@ -57,12 +65,12 @@ public final class DrowsinessDetector {
             eyes = Eyes.UNKNOWN;
             if (metrics.trackingValid()) {
                 // This valid frame may start a fresh interval after the gap.
-                classify(metrics.averageEAR(), timestamp);
+                classify(metrics, timestamp, 0);
             }
             return unavailable(timestamp, framesPerSecond);
         }
 
-        classify(metrics.averageEAR(), timestamp);
+        classify(metrics, timestamp, gap);
         if (eyes == Eyes.OPEN) {
             return result(DriverStatus.MONITORING, metrics, 0, framesPerSecond);
         }
@@ -82,25 +90,43 @@ public final class DrowsinessDetector {
         return result(status, metrics, elapsed, framesPerSecond);
     }
 
-    private void classify(double ear, long timestamp) {
+    private void classify(EyeMetrics metrics, long timestamp, long gap) {
+        double ear = metrics.averageEAR();
+        boolean bothOpen = Math.min(metrics.leftEAR(), metrics.rightEAR()) >= settings.reopeningThreshold();
+        boolean bothClearlyClosed = Math.max(metrics.leftEAR(), metrics.rightEAR()) <= clearClosureThreshold;
         if (eyes == Eyes.CLOSED) {
             if (ear >= settings.reopeningThreshold()) {
-                blinks.reopen(timestamp - closureStart);
+                long elapsed = timestamp - closureStart;
+                // A short sampled dip may straddle both frame boundaries. Require convincing bilateral
+                // evidence and nearby open samples, and use the midpoints as the event duration estimate.
+                boolean sampledShortBlink = elapsed < minimumBlinkNanos && closingInterval > 0
+                        && closingInterval <= minimumBlinkNanos && gap <= minimumBlinkNanos
+                        && closingInterval >= minimumBlinkNanos - elapsed && clearBilateralDip && bothOpen;
+                long blinkDuration = sampledShortBlink ? elapsed - gap / 2 + closingInterval / 2 : elapsed;
+                blinks.reopen(elapsed, blinkDuration, sampledShortBlink);
                 clearClosure();
                 eyes = Eyes.OPEN;
+            } else if (closingInterval > 0 && bothClearlyClosed) {
+                clearBilateralDip = true;
             }
         } else if (ear < settings.closureThreshold()) {
             blinks.beginClosure(eyes == Eyes.OPEN);
             closureStart = timestamp;
+            closingInterval = eyes == Eyes.OPEN && previouslyBothOpen ? gap : 0;
+            clearBilateralDip = bothClearlyClosed;
             eyes = Eyes.CLOSED;
         } else {
             eyes = Eyes.OPEN;
         }
+        previouslyBothOpen = eyes == Eyes.OPEN && bothOpen;
     }
 
     private void clearClosure() {
         blinks.cancelClosure();
         closureStart = 0;
+        closingInterval = 0;
+        clearBilateralDip = false;
+        previouslyBothOpen = false;
         warned = false;
     }
 
