@@ -36,11 +36,11 @@ The installed Face Mesh model, SHA-256 `f38c3321ceffbc9e95103480ad38cc3f52e7e1bd
 
 ## Mouth calibration and settings
 
-In **Camera settings → Mouth calibration**, start a live stationary webcam session and select **Start mouth calibration**. Follow the resting, comfortable-opening and wide-opening prompts and select **Capture sample** at each pose. Each stage needs at least eight reliable frames spanning 750 ms. A missing sample or timing discontinuity clears that stage's partial capture. A subject change cancels the guide.
+In **Settings → Calibration → Mouth**, start a live stationary webcam session and select **Start mouth calibration**. Follow the resting, comfortable-opening and wide-opening prompts and select **Capture sample** at each pose. Each stage needs at least eight reliable frames spanning 750 ms. A missing sample or timing discontinuity clears that stage's partial capture. A subject change cancels the guide.
 
 The method estimates the resting 85th percentile, normal-opening 15th and 85th percentiles, and wide-opening 15th percentile. The closed threshold sits 30% of the way from the resting high quantile to the normal low quantile. The open threshold sits 65% of the way across that gap. The wide threshold is halfway between normal high and wide low. Overlapping captures leave any previous profile available.
 
-**Use calibrated mouth thresholds** selects the in-memory profile for the active provider, with manual values as the fallback. Clearing it uses the manual thresholds. The **Experimental fatigue settings** panel sets manual close, open and wide thresholds for the selected provider. The default ratios are .35, .45 and .475. The existing minimum yawn duration setting defaults to 1,500 ms, and rolling window and coverage controls still apply. Video playback uses manual thresholds. The personalized profiles last for the application run. The previous eye/pose calibration controls remain available independently. Session history records the effective fatigue thresholds and migrates older histories by deriving the previously absent wide threshold from their open and close values.
+**Use calibrated mouth thresholds** selects the in-memory profile for the active provider, with manual values as the fallback. Clearing it uses the manual thresholds. The **Advanced detection → Fatigue thresholds and rolling metrics** panel sets manual close, open and wide thresholds for the selected provider. The default ratios are .35, .45 and .475. The existing minimum yawn duration setting defaults to 1,500 ms, and rolling window and coverage controls still apply. Video playback uses manual thresholds. The personalized profiles last for the application run. The previous eye/pose calibration controls remain available independently. Session history records the effective fatigue thresholds and migrates older histories by deriving the previously absent wide threshold from their open and close values.
 
 ## Mouth event states
 
@@ -56,7 +56,7 @@ On reliable closure, a qualifying episode increments the completed candidate cou
 
 ## Dashboard
 
-The live fatigue panel shows filtered MAR, mouth confidence, opening status and duration, and completed yawn candidates. Tracking shows current face presence and pose limitations. The existing head orientation and vision provider displays remain in their original locations. **Lip contours** enables upper and lower rails in the preview. While stopped, enable **Facial tracking diagnostics** under **Vision and distraction…** for the rotated crop outline and a readout on the research page with detector score, mesh presence, raw and filtered MAR, active thresholds, per-feature availability and rejection reasons. YuNet score is shown for the frames on which it actually runs.
+**Dashboard** shows the live preview, current eye and mouth states, head orientation, and completed yawn candidates. **Analytics** shows filtered MAR and opening duration. **Settings → Show lip contours** enables the two inner rails. While stopped, turn on **Settings → Diagnostic mode** to display the crop and reveal detector score, mesh presence, raw and filtered MAR, active thresholds, per-feature availability and rejection reasons in Analytics. YuNet score is shown for the frames on which it runs.
 
 ## Evaluation
 

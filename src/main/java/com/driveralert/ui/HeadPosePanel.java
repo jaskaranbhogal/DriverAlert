@@ -19,6 +19,9 @@ import javafx.scene.paint.Color;
 import static com.driveralert.ui.DashboardReadings.UNAVAILABLE;
 
 public final class HeadPosePanel extends TitledPane {
+    private final VBox calibrationControls = new VBox(6);
+    private final HBox angles;
+    private boolean diagnostic;
     private final Label pitch = new Label();
     private final Label yaw = new Label();
     private final Label roll = new Label();
@@ -37,9 +40,8 @@ public final class HeadPosePanel extends TitledPane {
         setText("Head pose");
         getStyleClass().add("pose-panel");
         setExpanded(false);
-        var angles = new HBox(7, card("Pitch", pitch, PoseOverlay.X), card("Yaw", yaw, PoseOverlay.Y),
+        angles = new HBox(7, card("Pitch", pitch, PoseOverlay.X), card("Yaw", yaw, PoseOverlay.Y),
                 card("Roll", roll, PoseOverlay.Z));
-        Tooltip.install(angles, raw);
         var controls = new FlowPane(7, 7, calibrate, cancel, reset, progressBar);
         controls.setAlignment(Pos.CENTER_LEFT);
         calibration.setWrapText(true);
@@ -54,7 +56,20 @@ public final class HeadPosePanel extends TitledPane {
         for (var node : new javafx.scene.Node[] {cancel, reset, progressBar, calibration}) {
             node.managedProperty().bind(node.visibleProperty());
         }
-        setContent(new VBox(8, angles, orientation, quality, counts, orientationTotals, controls, calibration));
+        quality.managedProperty().bind(quality.visibleProperty());
+        quality.setVisible(false);
+        calibrationControls.getChildren().addAll(controls, calibration);
+        setContent(new VBox(8, angles, orientation, quality, counts, orientationTotals));
+    }
+
+    public VBox calibrationControls() { return calibrationControls; }
+
+    public void setDiagnostics(boolean enabled) {
+        if (diagnostic == enabled) return;
+        diagnostic = enabled;
+        quality.setVisible(enabled);
+        if (enabled) Tooltip.install(angles, raw);
+        else Tooltip.uninstall(angles, raw);
     }
 
     public void connect(MonitoringService service) {

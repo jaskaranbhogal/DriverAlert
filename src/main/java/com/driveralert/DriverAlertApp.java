@@ -2,7 +2,6 @@ package com.driveralert;
 
 import com.driveralert.controller.DashboardController;
 import com.driveralert.ui.SessionHistoryView;
-import com.driveralert.ui.ProductInfoView;
 import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Application;
@@ -15,11 +14,10 @@ import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
+import javafx.scene.shape.SVGPath;
 import javafx.stage.Stage;
 
 public final class DriverAlertApp extends Application {
@@ -32,14 +30,13 @@ public final class DriverAlertApp extends Application {
         Node liveContent = loader.load();
         dashboard = loader.getController();
         history = new SessionHistoryView();
-        var live = new Tab("Live monitoring", liveContent);
-        var navigation = new TabPane(live, new Tab("Session history", com.driveralert.ui.WorkspaceCards.page(history)),
-                new Tab("Research & evaluation", dashboard.researchPage()),
-                new Tab("Camera settings", dashboard.cameraSettingsPage()), new Tab("About", ProductInfoView.about()));
+        var navigation = new TabPane(new Tab("Dashboard", liveContent),
+                new Tab("Analytics", dashboard.analyticsPage()), new Tab("History", dashboard.historyPage(history)),
+                new Tab("Settings", dashboard.settingsPage()));
         navigation.setId("workspacePages");
         navigation.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         navigation.getStyleClass().add("workspace-pages");
-        dashboard.connectHistory(history, () -> navigation.getSelectionModel().getSelectedItem() == live);
+        dashboard.connectHistory(history);
         var shell = new BorderPane(navigation);
         shell.getStyleClass().add("workspace");
         shell.setLeft(sidebar(navigation));
@@ -67,17 +64,14 @@ public final class DriverAlertApp extends Application {
         mark.getStyleClass().add("brand-mark");
         var title = new HBox(8, mark, brand);
         title.setAlignment(Pos.CENTER_LEFT);
-        var sidebar = new VBox(11, title);
+        var sidebar = new VBox(23, title);
         sidebar.getStyleClass().add("workspace-sidebar");
         var menu = new VBox(4);
         var group = new ToggleGroup();
-        var icons = java.util.List.of("∿", "◷", "⌁", "⚙", "ⓘ");
         for (var page : pages.getTabs()) {
             var link = new ToggleButton(page.getText());
             link.getStyleClass().add("nav-link");
-            var iconLabel = new Label(icons.get(menu.getChildren().size()));
-            iconLabel.getStyleClass().add("nav-icon");
-            link.setGraphic(iconLabel);
+            link.setGraphic(navigationIcon(page.getText()));
             link.setMaxWidth(Double.MAX_VALUE);
             link.setToggleGroup(group);
             link.setSelected(page == pages.getSelectionModel().getSelectedItem());
@@ -89,12 +83,23 @@ public final class DriverAlertApp extends Application {
                     (observable, previous, selected) -> link.setSelected(page == selected));
             menu.getChildren().add(link);
         }
-        var spacer = new Region();
-        VBox.setVgrow(spacer, Priority.ALWAYS);
-        var platform = new Label("JavaFX / OpenCV");
-        platform.getStyleClass().add("sidebar-footer");
-        sidebar.getChildren().addAll(menu, spacer, platform);
+        sidebar.getChildren().add(menu);
         return sidebar;
+    }
+
+    private static Node navigationIcon(String page) {
+        var icon = new SVGPath();
+        icon.setContent(switch (page) {
+            case "Dashboard" -> "M1 1 H15 V15 H1 Z M1 6 H15 M6 6 V15";
+            case "Analytics" -> "M1 1 V15 H15 M4 11 L7 8 L10 10 L15 4";
+            case "History" -> "M8 1 A7 7 0 1 1 7.99 1 M8 4 V8 L11 10";
+            case "Settings" -> "M2 4 H14 M2 8 H14 M2 12 H14 M5 2 V6 M11 6 V10 M7 10 V14";
+            default -> throw new IllegalArgumentException("Unknown workspace page " + page);
+        });
+        icon.getStyleClass().add("nav-icon");
+        var cell = new javafx.scene.layout.StackPane(icon);
+        cell.setMinSize(18, 18);
+        return cell;
     }
 
     @Override
