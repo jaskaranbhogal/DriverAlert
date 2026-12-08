@@ -11,6 +11,6 @@ Run `./scripts/download-models.sh` from the project root to install the pinned m
 | `face_landmarks.onnx` | [Face Mesh V2 ONNX revision](https://huggingface.co/naklitechie/face-landmarks-onnx/resolve/575c33816c840c5b156398adb485e4f8d138adc2/face_landmarks.onnx) | `f38c3321ceffbc9e95103480ad38cc3f52e7e1bde2bcee7cd9355d0b9138ac0c` |
 | `yolox_nano.onnx` | [Megvii 0.1.1rc0 release](https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_nano.onnx) | `c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d` |
 
-The modern face provider needs both YuNet and Face Mesh. Haar/LBF remains available when either modern file is missing or invalid. YOLOX availability is independent. After setup all inference runs offline.
+The modern face provider needs both YuNet and Face Mesh. Haar/LBF remains available when either modern file is missing or invalid. YOLOX availability is independent. After setup all inference runs offline. Stage 13 uses these same model files. The 478-point mesh supplies native lip, pose and iris geometry. The live provider display identifies the active model family. [Topology and tracking details](../docs/stage-13.md)
 
 If Bash is unavailable, download the raw files using the links above, independently verify their SHA-256 hashes (for example, `Get-FileHash -Algorithm SHA256 <path>` in PowerShell), and save them to this directory under the filenames shown. Keep model files out of Git. See the [third-party notices](../THIRD_PARTY_NOTICES.md) for upstream licensing information.

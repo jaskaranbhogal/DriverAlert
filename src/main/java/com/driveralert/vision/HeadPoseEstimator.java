@@ -24,8 +24,16 @@ public final class HeadPoseEstimator implements AutoCloseable {
         -45, -35, 25,   45, -35, 25,
         -30, 28, 20,    30, 28, 20
     };
+    private static final int[] MESH_INDICES = {1, 152, 127, 356, 50, 280};
+    // MediaPipe v0.10.18 canonical face, in mm relative to vertex 1 with +y down and +z away.
+    private static final double[] MESH_FACE = {
+        0, 0, 0,                  0, 82.76513, 32.11112,
+        -77.43095, -34.91864, 94.80771,   77.43095, -34.91864, 94.80771,
+        -47.65501, -4.25311, 39.40972,    47.65501, -4.25311, 39.40972
+    };
     private static final double[] AXES = {0, 0, 0, 40, 0, 0, 0, 40, 0, 0, 0, 40};
 
+    private final Mat meshObject = new Mat(6, 1, CV_64FC3);
     private final Mat object = new Mat(6, 1, CV_64FC3);
     private final Mat image = new Mat(6, 1, CV_64FC2);
     private final Mat camera = new Mat(3, 3, CV_64F);
@@ -39,6 +47,7 @@ public final class HeadPoseEstimator implements AutoCloseable {
 
     public HeadPoseEstimator() {
         doubles(object).put(FACE);
+        doubles(meshObject).put(MESH_FACE);
         doubles(axisObject).put(AXES);
         doubles(distortion).put(new double[5]);
     }
@@ -53,11 +62,22 @@ public final class HeadPoseEstimator implements AutoCloseable {
 
     /** Returns null when the landmarks or solved projection cannot support a pose. */
     public HeadPoseEstimate estimate(List<LandmarkDetector.Landmark> landmarks, int width, int height) {
-        if (landmarks == null || landmarks.size() != LandmarkDetector.LANDMARK_COUNT || width <= 0 || height <= 0) {
+        return estimate(landmarks, width, height, false);
+    }
+
+    public HeadPoseEstimate estimateMesh(List<LandmarkDetector.Landmark> dense, int width, int height) {
+        return estimate(dense, width, height, true);
+    }
+
+    private HeadPoseEstimate estimate(List<LandmarkDetector.Landmark> landmarks, int width, int height, boolean mesh) {
+        int expected = mesh ? 478 : LandmarkDetector.LANDMARK_COUNT;
+        if (landmarks == null || landmarks.size() != expected || width <= 0 || height <= 0) {
             return null;
         }
         var coordinates = doubles(image);
-        for (int index : INDICES) {
+        int[] indices = mesh ? MESH_INDICES : INDICES;
+        Mat objectPoints = mesh ? meshObject : object;
+        for (int index : indices) {
             var point = landmarks.get(index);
             if (point == null || !Float.isFinite(point.x()) || !Float.isFinite(point.y())
                     || point.x() < 0 || point.y() < 0 || point.x() >= width || point.y() >= height) {
@@ -83,13 +103,13 @@ public final class HeadPoseEstimator implements AutoCloseable {
         double focal = Math.max(width, height);
         doubles(camera).put(new double[] {focal, 0, (width - 1) / 2.0,
                 0, focal, (height - 1) / 2.0, 0, 0, 1});
-        if (!solvePnP(object, image, camera, distortion, rotation, translation, false, SOLVEPNP_SQPNP)) {
+        if (!solvePnP(objectPoints, image, camera, distortion, rotation, translation, false, SOLVEPNP_SQPNP)) {
             return null;
         }
         Rodrigues(rotation, matrix);
         var r = doubles(matrix);
         double depth = doubles(translation).get(2);
-        if (!inFront(FACE, r, depth) || !inFront(AXES, r, depth)) {
+        if (!inFront(mesh ? MESH_FACE : FACE, r, depth) || !inFront(AXES, r, depth)) {
             return null;
         }
 
@@ -99,14 +119,14 @@ public final class HeadPoseEstimator implements AutoCloseable {
         if (!angles.finite() || Math.abs(angles.pitch()) >= 80 || Math.abs(angles.yaw()) >= 80) {
             return null;
         }
-        projectPoints(object, rotation, translation, camera, distortion, reprojected);
+        projectPoints(objectPoints, rotation, translation, camera, distortion, reprojected);
         var projection = doubles(reprojected);
         double squared = 0;
-        for (int i = 0; i < INDICES.length * 2; i++) {
+        for (int i = 0; i < indices.length * 2; i++) {
             double error = coordinates.get(i) - projection.get(i);
             squared += error * error;
         }
-        double error = Math.sqrt(squared / INDICES.length) / span;
+        double error = Math.sqrt(squared / indices.length) / span;
         if (!Double.isFinite(error)) {
             return null;
         }
@@ -151,6 +171,7 @@ public final class HeadPoseEstimator implements AutoCloseable {
         distortion.close();
         camera.close();
         image.close();
+        meshObject.close();
         object.close();
     }
 }

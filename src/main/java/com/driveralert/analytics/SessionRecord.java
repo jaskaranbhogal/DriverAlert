@@ -20,7 +20,7 @@ public record SessionRecord(int schemaVersion, String applicationVersion, UUID i
                             Configuration finalConfiguration, List<SessionEvent> events, List<SessionSample> samples,
                             long omittedEvents, long omittedPrioritySamples, long sampleIntervalMillis,
                             Map<Indicator, Double> averageContributionPoints, DistractionSummary distraction) {
-    public static final int SCHEMA_VERSION = 2;
+    public static final int SCHEMA_VERSION = 3;
     public static final int MAX_EVENTS = 8_192;
     public static final int MAX_SAMPLES = 12_000;
     public enum Completion { STOPPED, END_OF_VIDEO, FAILED }

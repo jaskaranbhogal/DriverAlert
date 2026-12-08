@@ -64,14 +64,38 @@ class HeadPoseEstimatorTest {
         }
     }
 
+    @Test
+    void meshPoseUsesTempleAndCheekAnchorsWithoutEyesOrMouth() {
+        var angles = new PoseAngles(14, -32, 19);
+        double[] face = {
+            0, 0, 0, 0, 82.76513, 32.11112,
+            -77.43095, -34.91864, 94.80771, 77.43095, -34.91864, 94.80771,
+            -47.65501, -4.25311, 39.40972, 47.65501, -4.25311, 39.40972
+        };
+        var dense = project(640, 480, angles, 550, 478, face, new int[] {1, 152, 127, 356, 50, 280});
+        try (var estimator = new HeadPoseEstimator()) {
+            var result = estimator.estimateMesh(dense, 640, 480);
+            assertNotNull(result);
+            assertEquals(angles.pitch(), result.angles().pitch(), .02);
+            assertEquals(angles.yaw(), result.angles().yaw(), .02);
+            assertEquals(angles.roll(), result.angles().roll(), .02);
+            dense.set(127, null);
+            assertNull(estimator.estimateMesh(dense, 640, 480));
+        }
+    }
+
     private static List<Landmark> project(int width, int height, PoseAngles angles, double depth) {
+        return project(width, height, angles, depth, 68, HeadPoseEstimator.referencePoints(),
+                HeadPoseEstimator.landmarkIndices());
+    }
+
+    private static List<Landmark> project(int width, int height, PoseAngles angles, double depth, int size,
+                                          double[] face, int[] indices) {
         // Forward-project independently by applying the three rotations in order.
         double p = Math.toRadians(angles.pitch());
         double y = Math.toRadians(angles.yaw());
         double r = Math.toRadians(angles.roll());
-        double[] face = HeadPoseEstimator.referencePoints();
-        int[] indices = HeadPoseEstimator.landmarkIndices();
-        var landmarks = new ArrayList<Landmark>(Collections.nCopies(68, null));
+        var landmarks = new ArrayList<Landmark>(Collections.nCopies(size, null));
         for (int i = 0; i < indices.length; i++) {
             double x0 = face[3 * i];
             double y0 = face[3 * i + 1];

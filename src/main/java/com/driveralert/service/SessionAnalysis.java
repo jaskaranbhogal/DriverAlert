@@ -42,9 +42,16 @@ final class SessionAnalysis {
     }
 
     Reading observe(Control control, EyeMetrics eyes, double mar, boolean reliable, double fps, long now) {
+        return observe(control, eyes, mar, reliable, fps, now, control.fatigue(), false);
+    }
+
+    Reading observe(Control control, EyeMetrics eyes, double mar, boolean reliable, double fps, long now,
+                    FatigueSettings mouthSettings, boolean breakMouth) {
         if (applied != control) {
             apply(control, now);
         }
+        fatigue.configure(mouthSettings, control.profile().effective().maximumObservationGapMillis(), false);
+        if (breakMouth) fatigue.breakMouth();
         if (!reliable) {
             eyes = EyeMetrics.unavailable(eyes.timestampNanos());
         }
@@ -78,7 +85,7 @@ final class SessionAnalysis {
         var previous = profile.effective();
         var next = control.profile().effective();
         boolean gapChanged = previous.maximumObservationGapMillis() != next.maximumObservationGapMillis();
-        fatigue.configure(control.fatigue(), next.maximumObservationGapMillis(), gapChanged);
+        if (gapChanged) fatigue.configure(fatigue.settings(), next.maximumObservationGapMillis(), true);
         if (!profile.equals(control.profile())) {
             profile = control.profile();
             detector.updateSettings(next);

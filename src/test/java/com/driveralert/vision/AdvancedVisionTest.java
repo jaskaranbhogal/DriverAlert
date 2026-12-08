@@ -34,7 +34,7 @@ class AdvancedVisionTest {
     }
 
     @Test
-    void mapsTopologyAndRejectsDegenerateEyeSpan() {
+    void mapsTopologyWithoutRequiringBothEyes() {
         var dense = new ArrayList<LandmarkDetector.Landmark>(Collections.nCopies(478, null));
         dense.set(33, new LandmarkDetector.Landmark(20, 30));
         dense.set(263, new LandmarkDetector.Landmark(70, 30));
@@ -47,8 +47,9 @@ class AdvancedVisionTest {
         assertSame(dense.get(1), mapped.get(30));
         assertSame(dense.get(308), mapped.get(64));
         assertNull(mapped.get(8));
-        dense.set(263, dense.get(33));
-        assertTrue(FaceMeshGeometry.map(dense).isEmpty());
+        dense.set(263, null);
+        assertSame(dense.get(308), FaceMeshGeometry.map(dense).get(64));
+        assertNull(FaceMeshGeometry.map(dense).get(45));
     }
 
     @Test

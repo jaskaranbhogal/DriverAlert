@@ -4,10 +4,8 @@ package com.driveralert.model;
 public record EyeMetrics(double leftEAR, double rightEAR, boolean trackingValid, long timestampNanos) {
     public EyeMetrics {
         trackingValid = trackingValid && usable(leftEAR) && usable(rightEAR);
-        if (!trackingValid) {
-            leftEAR = Double.NaN;
-            rightEAR = Double.NaN;
-        }
+        if (!usable(leftEAR)) leftEAR = Double.NaN;
+        if (!usable(rightEAR)) rightEAR = Double.NaN;
     }
 
     public static EyeMetrics unavailable(long timestampNanos) {
@@ -15,8 +13,11 @@ public record EyeMetrics(double leftEAR, double rightEAR, boolean trackingValid,
     }
 
     public double averageEAR() {
-        return leftEAR / 2.0 + rightEAR / 2.0;
+        return trackingValid ? leftEAR / 2.0 + rightEAR / 2.0 : Double.NaN;
     }
+
+    public boolean leftValid() { return usable(leftEAR); }
+    public boolean rightValid() { return usable(rightEAR); }
 
     private static boolean usable(double ratio) {
         return Double.isFinite(ratio) && ratio >= 0;

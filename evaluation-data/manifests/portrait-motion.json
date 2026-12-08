@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "recording": "portrait-motion.mp4",
+  "requestedProvider": "MODERN",
+  "runPhoneDetector": false,
+  "yawnToleranceMillis": 250,
+  "intervals": [
+    {"startMillis": 0, "endMillis": 2000, "condition": "FRONTAL", "mouth": "UNLABELED"},
+    {"startMillis": 2000, "endMillis": 4000, "condition": "TILT", "mouth": "UNLABELED"},
+    {"startMillis": 4000, "endMillis": 5000, "condition": "MOVE", "mouth": "UNLABELED"},
+    {"startMillis": 5000, "endMillis": 5200, "condition": "OCCLUSION", "mouth": "UNLABELED"},
+    {"startMillis": 5200, "endMillis": 6000, "condition": "REAPPEARANCE", "mouth": "UNLABELED"},
+    {"startMillis": 6000, "endMillis": 7000, "condition": "ABSENT", "mouth": "UNLABELED"},
+    {"startMillis": 7000, "endMillis": 8000, "condition": "REAPPEARANCE", "mouth": "UNLABELED"},
+    {"startMillis": 8000, "endMillis": 9000, "condition": "DIM_LIGHT", "mouth": "UNLABELED"},
+    {"startMillis": 9000, "endMillis": 10333, "condition": "MULTIPLE_FACES", "mouth": "UNLABELED"},
+    {"startMillis": 10333, "endMillis": 11000, "condition": "REAPPEARANCE", "mouth": "UNLABELED"}
+  ],
+  "yawns": []
+}

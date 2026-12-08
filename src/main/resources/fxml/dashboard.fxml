@@ -29,7 +29,7 @@
     <VBox fx:id="settingsPanel" styleClass="panel,preferences" spacing="10">
         <FlowPane hgap="12" vgap="8">
             <CheckBox fx:id="landmarkOverlay" text="Show landmarks" selected="true"/>
-            <CheckBox fx:id="mouthOverlay" text="Mouth points"/>
+            <CheckBox fx:id="mouthOverlay" text="Lip contours"/>
             <CheckBox fx:id="showGraph" text="Show analytics chart" selected="true"/>
             <CheckBox fx:id="audibleWarnings" text="Audible warnings" selected="true"/>
             <Label text="Alarm volume" styleClass="muted"/>
@@ -65,6 +65,8 @@
                 <TextField fx:id="mouthOpenThreshold" prefColumnCount="5" accessibleText="MAR open"/>
                 <Label text="MAR close" styleClass="muted"/>
                 <TextField fx:id="mouthCloseThreshold" prefColumnCount="5" accessibleText="MAR close"/>
+                <Label text="Wide MAR" styleClass="muted"/>
+                <TextField fx:id="wideMouthThreshold" prefColumnCount="5" accessibleText="Wide MAR"/>
                 <Label text="Yawn (ms)" styleClass="muted"/>
                 <TextField fx:id="yawnDuration" prefColumnCount="5" accessibleText="Yawn (ms)"/>
                 <Label text="Window (s)" styleClass="muted"/>
@@ -173,13 +175,15 @@
                             <VBox GridPane.rowIndex="0" GridPane.columnIndex="0" styleClass="metric">
                                 <Label text="Current MAR" styleClass="metric-label" wrapText="true"/>
                                 <Label fx:id="currentMar" styleClass="metric-value"/>
+                                <Label text="Mouth confidence" styleClass="metric-label" wrapText="true"/>
+                                <Label fx:id="mouthConfidence" styleClass="muted"/>
                             </VBox>
                             <VBox GridPane.rowIndex="0" GridPane.columnIndex="1" styleClass="metric">
                                 <Label text="Mouth open" styleClass="metric-label" wrapText="true"/>
                                 <Label fx:id="mouthDuration" styleClass="metric-value"/>
                             </VBox>
                             <VBox GridPane.rowIndex="1" GridPane.columnIndex="0" styleClass="metric">
-                                <Label text="Potential yawns" styleClass="metric-label" wrapText="true"/>
+                                <Label text="Completed yawn candidates" styleClass="metric-label" wrapText="true"/>
                                 <Label fx:id="potentialYawns" styleClass="metric-value"/>
                             </VBox>
                             <VBox GridPane.rowIndex="1" GridPane.columnIndex="1" styleClass="metric">

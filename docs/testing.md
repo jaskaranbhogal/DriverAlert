@@ -38,9 +38,9 @@ Run the webcam steps above while seated and stationary. The packaged decoder can
 
 ## Stage 5 acceptance
 
-1. Start a stationary webcam session or open a consented, well-lit frontal recording. Toggle **Mouth points**. Select **Mouth aspect ratio** and confirm the MAR trace and opening threshold. Select **Rolling eye closure** to inspect the percent scale.
+1. Start a stationary webcam session or open a consented, well-lit frontal recording. Toggle **Lip contours**. Select **Mouth aspect ratio** and confirm the MAR trace and opening threshold. Select **Rolling eye closure** to inspect the percent scale.
 2. Observe the coverage and warm-up. With defaults, verify the rolling metrics appear after 10 valid seconds when coverage reaches 70%. Briefly leave the frame and verify current MAR and opening duration clear, the chart traces break, and coverage falls. Check dark or blank footage for unavailable values and zero event counts.
-3. Briefly open the mouth, then sustain an opening longer than 1.5 seconds. Verify a single potential yawn for the sustained episode. Stay open, leave and return to view, then close and reopen to verify that another count requires reliable closure. Verify that yawn observations leave the EAR warning and audio unchanged.
+3. Briefly open the mouth, then hold a wide opening for longer than 1.5 seconds. Verify that a possible yawn appears while opening, and that the count increases once after reliable closure. Repeat with a short occlusion and a long absence, and check that missing time never advances the timer. Verify the EAR warning and audio independently.
 4. Exercise short blinks and an extended closure. Check blink rate, average blink duration, and existing warning behavior with an observer. Verify calibration suppresses event generation and restarts the eye window. Confirm invalid MAR thresholds are rejected and valid threshold and coverage changes take effect.
 5. Stop the webcam or play the recording through EOF. Open **Last summary**, check independent coverages, duration statistics, counts, and the session-wide eye-closure percentage. Start or replay and confirm fresh active totals and retention of the previous completed summary until the next completion.
 
@@ -91,3 +91,10 @@ The test uses a fresh directory per run and saves application-only screenshots o
 `./mvnw clean compile`, `./mvnw clean test`, `./mvnw -B clean verify`, and `./mvnw -o -B verify` passed on Apple Silicon. The suite ran 202 tests with zero failures, errors, or skips. The compact JavaFX smoke passed playback through EOF, explicit save, history, charts, replay, and Stop on a graphical desktop. The packaged macOS app's bundled runtime separately ran both face providers, a positive phone fixture, and the annotation CLI.
 
 See the [provider benchmark](vision-provider-comparison.md) for measured inference times and the [distraction acceptance checks](distraction-evaluation.md) for the generated evaluation and pending physical checks.
+
+## Stage 13 hardware checks
+
+- On a consented, stationary webcam, verify **Vision · YuNet / Face Mesh** with the installed models. Repeat with **Haar/LBF** explicitly selected to check the fallback measurement and profile.
+- Turn left/right and look up/down, tilt, move nearer and farther, then repeat with glasses or dimmer indoor light. Cover one eye while keeping the mouth visible and observe bilateral EAR becoming unavailable while usable mouth geometry and pose continue.
+- Run resting, normal and wide mouth calibration under **Camera settings**. Toggle between automatic and manual thresholds, exercise the three captures again after a canceled attempt and confirm eye calibration still works.
+- Read aloud, smile, laugh, briefly open the mouth and simulate several wide yawns. Mark the frames independently and report the output using the Stage 13 annotation command. Check short occlusion, face exit and return, two faces, video playback, stop and source change. Compare actual sustained camera FPS with the synthetic processing benchmark. [Stage 13 recording protocol](evaluation.md#stage-13-facial-tracking)

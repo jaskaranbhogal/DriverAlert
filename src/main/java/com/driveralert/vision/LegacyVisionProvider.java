@@ -27,6 +27,8 @@ public final class LegacyVisionProvider implements VisionProvider {
     @Override public Provider provider() { return Provider.LEGACY; }
     @Override public String version() { return "Haar alt2 / LBF 7523caa"; }
 
+    @Override public void reset() { previouslyOneFace = false; }
+
     @Override public Reading observe(Mat frame, RectVector faces) {
         long start = System.nanoTime();
         detector.detect(frame, gray, faces, previouslyOneFace);

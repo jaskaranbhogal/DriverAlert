@@ -67,7 +67,8 @@ public final class DrowsinessDetector {
                 // This valid frame may start a fresh interval after the gap.
                 classify(metrics, timestamp, 0);
             }
-            return unavailable(timestamp, framesPerSecond);
+            return interrupted ? unavailable(timestamp, framesPerSecond)
+                    : result(DriverStatus.TRACKING_LOST, metrics, 0, framesPerSecond);
         }
 
         classify(metrics, timestamp, gap);

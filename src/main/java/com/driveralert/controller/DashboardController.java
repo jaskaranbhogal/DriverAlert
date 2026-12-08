@@ -130,6 +130,7 @@ public final class DashboardController implements AutoCloseable {
     @FXML private ChoiceBox<String> chartSeries;
     @FXML private CheckBox mouthOverlay;
     @FXML private Label mouthStatus;
+    @FXML private Label mouthConfidence;
     @FXML private Label fatigueCoverage;
     @FXML private Label currentMar;
     @FXML private Label mouthDuration;
@@ -139,6 +140,7 @@ public final class DashboardController implements AutoCloseable {
     @FXML private Label averageBlink;
     @FXML private TextField mouthOpenThreshold;
     @FXML private TextField mouthCloseThreshold;
+    @FXML private TextField wideMouthThreshold;
     @FXML private TextField yawnDuration;
     @FXML private TextField rollingWindow;
     @FXML private TextField minimumValid;
@@ -183,6 +185,13 @@ public final class DashboardController implements AutoCloseable {
     private final EarChart researchChart = new EarChart();
     private final Label eyeCoverage = text(UNAVAILABLE, "muted");
     private final Label mouthCoverage = text(UNAVAILABLE, "muted");
+    private final Label trackingDebug = text("", "muted");
+    private final Button captureMouth = new Button("Start mouth calibration");
+    private final Button cancelMouth = new Button("Cancel");
+    private final CheckBox autoMouth = new CheckBox("Use calibrated mouth thresholds");
+    private final ProgressBar mouthCalibrationBar = new ProgressBar();
+    private final Label mouthInstruction = text("", "muted");
+
     private final Label settingsProfile = text("", "muted");
     private final Label settingsClose = text(UNAVAILABLE, "metric-value");
     private final Label settingsReopen = text(UNAVAILABLE, "metric-value");
@@ -300,11 +309,22 @@ public final class DashboardController implements AutoCloseable {
         sensitivity.valueProperty().addListener((observable, previous, value) ->
                 sensitivityValue.setText(String.format(Locale.ROOT, "Sensitivity %+d%%", Math.round(value.doubleValue()))));
         for (var field : new TextField[] {manualClose, manualReopen, cautionDuration, warningDuration,
-                mouthOpenThreshold, mouthCloseThreshold, yawnDuration, rollingWindow, minimumValid, minimumCoverage}) {
+                mouthOpenThreshold, mouthCloseThreshold, wideMouthThreshold, yawnDuration, rollingWindow, minimumValid, minimumCoverage}) {
             field.textProperty().addListener(observable -> markSettingsEdited());
         }
         thresholdMode.valueProperty().addListener(observable -> markSettingsEdited());
         sensitivity.valueProperty().addListener(observable -> markSettingsEdited());
+        trackingDebug.setWrapText(true);
+        trackingDebug.managedProperty().bind(trackingDebug.visibleProperty());
+        autoMouth.setSelected(true);
+        autoMouth.setOnAction(event -> monitoring.useAutomaticMouth(autoMouth.isSelected()));
+        captureMouth.setOnAction(event -> monitoring.advanceMouthCalibration());
+        cancelMouth.setOnAction(event -> monitoring.cancelMouthCalibration());
+        cancelMouth.managedProperty().bind(cancelMouth.visibleProperty());
+        mouthCalibrationBar.setAccessibleText("Mouth sample capture progress");
+        mouthCalibrationBar.managedProperty().bind(mouthCalibrationBar.visibleProperty());
+        mouthInstruction.setWrapText(true);
+        mouthInstruction.managedProperty().bind(mouthInstruction.visibleProperty());
         refresh();
         timer.start();
     }
@@ -318,7 +338,7 @@ public final class DashboardController implements AutoCloseable {
                 metrics(metric("Avg. EAR", averageEar), metric("Left EAR", leftEar),
                         metric("Right EAR", rightEar), metric("Eye closure", closureTime)));
         var context = card("Tracking context", copy(inputName), copy(activeVisionProvider),
-                researchDistraction, researchPose);
+                researchDistraction, researchPose, trackingDebug);
         return page(header("Research & evaluation", "Inspect eye closure, fatigue indicators and tracking coverage."),
                 indicators, card("Eye aspect ratio", researchThresholds, researchChart), columns(50, fatigue, context),
                 card("Evaluation methods", text("The evaluation runner compares timestamped annotations with observed events. "
@@ -355,7 +375,9 @@ public final class DashboardController implements AutoCloseable {
                 new FlowPane(7, 6, calibrate, cancel), calibrationProgress, copy(calibrationMessage));
         var sourcePreview = card("Source preview", previewFrame, copy(previewSource), copy(processingFps));
         sourcePreview.setId("settingsSourcePreview");
-        var scroll = new ScrollPane(new VBox(12, input, calibration, card("Monitoring settings", settingsPanel)));
+        var mouth = card("Mouth calibration", autoMouth, new FlowPane(7, 6, captureMouth, cancelMouth),
+                mouthCalibrationBar, mouthInstruction);
+        var scroll = new ScrollPane(new VBox(12, input, calibration, mouth, card("Monitoring settings", settingsPanel)));
         scroll.setId("cameraSettingsScroll");
         scroll.setAccessibleText("Input, calibration and monitoring settings");
         scroll.getStyleClass().add("monitoring-viewport");
@@ -475,8 +497,8 @@ public final class DashboardController implements AutoCloseable {
             boolean manual = mode == Mode.MANUAL;
             var fatigue = new FatigueSettings(number(mouthOpenThreshold), number(mouthCloseThreshold),
                     Long.parseLong(yawnDuration.getText().trim()), secondsInMillis(rollingWindow),
-                    secondsInMillis(minimumValid), number(minimumCoverage) / 100);
-            monitoring.configure(profile.edited(mode, manual ? Double.parseDouble(manualClose.getText().trim()) : 0,
+                    secondsInMillis(minimumValid), number(minimumCoverage) / 100, number(wideMouthThreshold));
+            monitoring.configureForCurrentProvider(profile.edited(mode, manual ? Double.parseDouble(manualClose.getText().trim()) : 0,
                     manual ? Double.parseDouble(manualReopen.getText().trim()) : 0,
                     (int) Math.round(sensitivity.getValue()), Long.parseLong(cautionDuration.getText().trim()),
                     Long.parseLong(warningDuration.getText().trim())), fatigue);
@@ -498,6 +520,7 @@ public final class DashboardController implements AutoCloseable {
     private void resetDetectionSettings() {
         var defaults = DetectionProfile.defaults();
         savedCalibration = null;
+        monitoring.resetMouthProfiles();
         monitoring.configure(defaults, FatigueSettings.defaults());
         displayedProfile = null;
         displayedFatigueSettings = null;
@@ -550,6 +573,7 @@ public final class DashboardController implements AutoCloseable {
         loadingSettings = true;
         mouthOpenThreshold.setText(Double.toString(settings.mouthOpenThreshold()));
         mouthCloseThreshold.setText(Double.toString(settings.mouthCloseThreshold()));
+        wideMouthThreshold.setText(Double.toString(settings.wideMouthThreshold()));
         yawnDuration.setText(Long.toString(settings.minimumYawnMillis()));
         rollingWindow.setText(Long.toString(settings.windowMillis() / 1000));
         minimumValid.setText(Long.toString(settings.minimumValidMillis() / 1000));
@@ -625,6 +649,21 @@ public final class DashboardController implements AutoCloseable {
             renderScore(displayedStatus);
             researchPose.setText(posePanel.getText());
             var vision = snapshot.visionAt(now);
+            var features = vision.features();
+            boolean debug = monitoring.visionSettings().trackingDebug() && running;
+            trackingDebug.setVisible(debug);
+            if (debug) {
+                var thresholds = detection.fatigue().settings();
+                trackingDebug.setText(String.format(Locale.ROOT,
+                        "Face %s · left eye %s · right eye %s · pose %s · iris %s%n"
+                        + "YuNet %s · mesh presence %s · raw MAR %s · filtered MAR %s%n"
+                        + "Close %.3f · open %.3f · wide %.3f · %d ms%n%s",
+                        features.face(), features.leftEye(), features.rightEye(), features.pose(), features.iris(),
+                        diagnostic(features.detectorConfidence()), diagnostic(features.meshPresence()),
+                        diagnostic(features.rawMouth()), diagnostic(detection.fatigue().mouth().mar()),
+                        thresholds.mouthCloseThreshold(), thresholds.mouthOpenThreshold(),
+                        thresholds.wideMouthThreshold(), thresholds.minimumYawnMillis(), features.rejection()).strip());
+            }
             distractionPanel.show(vision, currentDistraction, running, snapshot.source().isVideo());
             researchDistraction.setText(distractionPanel.getText());
             activeVisionProvider.setText(vision.active() == null ? ""
@@ -636,6 +675,23 @@ public final class DashboardController implements AutoCloseable {
             renderedStale = stale;
             renderedDetectionStale = detectionStale;
         }
+
+        var mouthCalibration = monitoring.mouthCalibrationStatus();
+        captureMouth.setText(mouthCalibration.active() ? "Capture sample" : "Start mouth calibration");
+        captureMouth.setDisable(!running || snapshot.source().isVideo() || mouthCalibration.capturing()
+                || snapshot.calibration().state() == CalibrationService.State.COLLECTING);
+        autoMouth.setSelected(mouthCalibration.automatic());
+        autoMouth.setDisable(snapshot.source().isVideo() || mouthCalibration.active());
+        cancelMouth.setVisible(running && mouthCalibration.active());
+        String mouthMessage = mouthCalibration.message();
+        if (running && !snapshot.source().isVideo() && mouthMessage.isEmpty()) {
+            mouthMessage = mouthCalibration.automatic() && mouthCalibration.calibrated()
+                    ? "Using calibrated thresholds for the active provider." : "Using manual thresholds for the active provider.";
+        }
+        mouthInstruction.setText(mouthMessage);
+        mouthInstruction.setVisible(running && !mouthMessage.isEmpty());
+        mouthCalibrationBar.setProgress(mouthCalibration.progress());
+        mouthCalibrationBar.setVisible(running && mouthCalibration.capturing());
 
         long seconds = readings.seconds(snapshot.state(), now);
         if (seconds != displayedSeconds) {
@@ -796,14 +852,19 @@ public final class DashboardController implements AutoCloseable {
         }
     }
 
+    private static String diagnostic(double value) {
+        return Double.isFinite(value) ? String.format(Locale.ROOT, "%.3f", value) : UNAVAILABLE;
+    }
+
     private void renderFatigue(MonitoringResult detection, boolean running, boolean live) {
         var fatigue = detection.fatigue();
         var mouth = fatigue.mouth();
         boolean mouthValid = live && mouth.status() != MouthMetrics.Status.UNAVAILABLE;
         mouthStatus.setText(mouthValid ? switch (mouth.status()) {
-            case NORMAL -> "Mouth tracked";
+            case NORMAL -> "Mouth closed";
             case MOUTH_OPEN -> "Mouth open";
             case POSSIBLE_YAWN -> "Possible yawn";
+            case SUSTAINED_WIDE_OPENING -> "Sustained wide opening";
             case UNAVAILABLE -> "Mouth unavailable";
         } : "Mouth unavailable");
         mouthStatus.pseudoClassStateChanged(AVAILABLE, mouthValid);
@@ -841,7 +902,11 @@ public final class DashboardController implements AutoCloseable {
         });
         startButton.setDisable(state != State.IDLE && state != State.FAILED && state != State.COMPLETED);
         stopButton.setDisable(state != State.STARTING && !running);
-        faceStatus.setText(live ? snapshot.tracking() : "Tracking unavailable");
+        var vision = snapshot.vision();
+        String tracking = snapshot.tracking();
+        if (live && Double.isFinite(vision.quality())) tracking += String.format(Locale.ROOT, " · face %.0f%%", vision.quality() * 100);
+        faceStatus.setText(live ? tracking : "Tracking unavailable");
+        mouthConfidence.setText(DashboardReadings.metric(live, vision.features().mouthConfidence() * 100, "%.0f%%"));
         landmarkCount.setText(live ? snapshot.landmarks() + " landmarks" : UNAVAILABLE + " landmarks");
         processingFps.setText(DashboardReadings.fps(live, snapshot.fps()));
 
@@ -869,8 +934,8 @@ public final class DashboardController implements AutoCloseable {
         var eyes = detection.eyeMetrics();
         boolean measured = live && eyes.trackingValid();
         averageEar.setText(DashboardReadings.ear(measured, eyes.averageEAR()));
-        leftEar.setText(DashboardReadings.ear(measured, eyes.leftEAR()));
-        rightEar.setText(DashboardReadings.ear(measured, eyes.rightEAR()));
+        leftEar.setText(DashboardReadings.ear(live && eyes.leftValid(), eyes.leftEAR()));
+        rightEar.setText(DashboardReadings.ear(live && eyes.rightValid(), eyes.rightEAR()));
         closureTime.setText(measured ? detection.eyeClosureMillis() + " ms" : UNAVAILABLE);
         blinkCount.setText(running ? Integer.toString(detection.blinkCount()) : UNAVAILABLE);
         warningCount.setText(running ? Integer.toString(detection.warningCount()) : UNAVAILABLE);
@@ -901,7 +966,7 @@ public final class DashboardController implements AutoCloseable {
             default -> stale ? "Stop monitoring and check the selected source." : "";
         });
         var overlay = monitoring.visionSettings();
-        boolean advancedOverlay = overlay.denseOverlay() || overlay.irisOverlay() || overlay.phoneOverlay();
+        boolean advancedOverlay = overlay.trackingDebug() || overlay.denseOverlay() || overlay.irisOverlay() || overlay.phoneOverlay();
         renderPreview(stale || detectionStale && advancedOverlay ? null : snapshot.preview());
     }
 
@@ -930,15 +995,16 @@ public final class DashboardController implements AutoCloseable {
         boolean collecting = snapshot.calibration().state() == CalibrationService.State.COLLECTING;
         webcamButton.setDisable(busy || !video);
         videoButton.setDisable(busy);
-        calibrateButton.setDisable(!running || video || collecting);
+        calibrateButton.setDisable(!running || video || collecting || monitoring.mouthCalibrationStatus().active());
         calibrateButton.setText(switch (snapshot.calibration().state()) {
             case SUCCEEDED -> "Recalibrate";
             case FAILED, CANCELED -> "Retry calibration";
             default -> snapshot.profile().mode() == Mode.CALIBRATED ? "Recalibrate" : "Calibrate";
         });
         cancelCalibration.setVisible(collecting);
-        applyDetection.setDisable(collecting || snapshot.state() == State.STOPPING);
-        resetDetection.setDisable(collecting || snapshot.state() == State.STOPPING);
+        boolean mouthCalibrating = monitoring.mouthCalibrationStatus().active();
+        applyDetection.setDisable(collecting || mouthCalibrating || snapshot.state() == State.STOPPING);
+        resetDetection.setDisable(collecting || mouthCalibrating || snapshot.state() == State.STOPPING);
         String startText = video ? (snapshot.state() == State.COMPLETED ? "Replay" : "Play video") : "Start";
         startButton.setText(startText);
         startButton.setAccessibleText(video ? startText : "Start Monitoring");
@@ -960,7 +1026,7 @@ public final class DashboardController implements AutoCloseable {
             }
             loadDetectionSettings(profile);
         }
-        var fatigueSettings = snapshot.detection().fatigue().settings();
+        var fatigueSettings = monitoring.manualFatigueSettings();
         if (!fatigueSettings.equals(displayedFatigueSettings)) {
             displayedFatigueSettings = fatigueSettings;
             loadFatigueSettings(fatigueSettings);

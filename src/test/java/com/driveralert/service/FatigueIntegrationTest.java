@@ -132,7 +132,7 @@ class FatigueIntegrationTest {
             result = analysis.observe(control, eyes(time, .30), time == 500 ? .20 : .60, true, 10, ms(1000 + time));
         }
         var snapshot = new Snapshot(State.RUNNING, "Tracked", 68, 10, "", null, ms(2100), result.detection());
-        assertEquals(Status.POSSIBLE_YAWN, snapshot.detectionAt(ms(2350)).fatigue().mouth().status());
+        assertEquals(Status.SUSTAINED_WIDE_OPENING, snapshot.detectionAt(ms(2350)).fatigue().mouth().status());
         var stale = DashboardReadings.effectiveDetection(snapshot, ms(2351)).fatigue();
         assertEquals(Status.UNAVAILABLE, stale.mouth().status());
         assertEquals(1, stale.mouth().potentialYawns());
@@ -156,7 +156,10 @@ class FatigueIntegrationTest {
         points.set(60, new Landmark(5, 5));
         points.set(42, null);
         assertEquals(0, MonitoringService.measureMouth(points));
-        assertFalse(MonitoringService.measureEyes(points, 30).trackingValid());
+        var eyes = MonitoringService.measureEyes(points, 30);
+        assertFalse(eyes.trackingValid());
+        assertFalse(eyes.leftValid());
+        assertTrue(eyes.rightValid());
     }
 
     private com.driveralert.model.FatigueMetrics sample(Control next, long time, double ear, double mar,

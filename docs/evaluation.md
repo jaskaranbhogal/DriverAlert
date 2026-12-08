@@ -53,3 +53,25 @@ Add `paced` after the warm-up count to retain video playback waits. Use the same
 At 11 s the scripted 0.22 closure was missed by fixed EAR. The unannotated 0.23 segment starting at 28 s triggered one personalized warning at 30.0 s. Both configurations matched two blinks, two potential yawns, one potential nod and one sustained orientation without extras within their predeclared tolerances. Average latency from observed onset was 250 ms for blinks, 2,750 ms for yawns, 700 ms for the nod and 2,000 ms for the turn. The fixed configuration issued a direct warning at 19.0 s and no combined notifications. The personalized configuration issued direct warnings at 13.0, 19.0 and 30.0 s, with one combined notification at 29.9 s. Full-score coverage was 65.3% for both. The JSON contains episode timestamps, available indicator weights and points for emitted notifications.
 
 These figures exercise timing, classification and reporting with deterministic development inputs. The observations bypass camera and vision, reflect chosen synthetic values, and contain very few events. Ground truth can vary with observer interpretation and source frame spacing. Haar face fitting can lose coverage under rotation or occlusion. The native procedural fixture measures computational work, including model calls, on an artificial image. Holdout and stationary hardware results remain pending.
+
+## Stage 13 facial tracking
+
+Use `tracking-annotations` with a schema 1 manifest and a consented local recording in the manifest directory. Independently label source-relative milliseconds and keep the recording and manifest under an ignored local directory. Separate development and holdout participants or recording sessions. Record stationary webcam footage and capture frontal tracking, turns in both directions, upward/downward motion, tilt, changes in distance and light, glasses, speech, smiles, laughter, brief openings, sustained openings, simulated yawns, occlusion and disappearance/reappearance. Add multiple-face intervals only with all participants' consent. Keep any identifiable recordings out of Git.
+
+The manifest includes `recording` (relative path), `requestedProvider` (`AUTO`, `MODERN` or `LEGACY`), `runPhoneDetector`, `yawnToleranceMillis`, ordered nonoverlapping `intervals`, and `yawns`. Intervals use inclusive `startMillis` and exclusive `endMillis`. Set `condition` to one of `FRONTAL`, `TURN_LEFT`, `TURN_RIGHT`, `LOOK_UP`, `LOOK_DOWN`, `TILT`, `MOVE`, `DIM_LIGHT`, `GLASSES`, `SPEECH`, `SMILE`, `LAUGHTER`, `BRIEF_OPEN`, `SUSTAINED_OPEN`, `SIMULATED_YAWN`, `OCCLUSION`, `ABSENT`, `REAPPEARANCE` or `MULTIPLE_FACES`. Mark each interval's mouth state as `OPEN`, `CLOSED` or `UNLABELED`. Split speech into smaller adjacent intervals if grading individual mouth states. Each yawn has an `id`, `type` set to `YAWN`, `timeMillis` at visible closure and `onsetMillis` (or null).
+
+The JSON report includes face and mouth coverage by condition, mouth-state accuracy over all labeled frames including unavailable frames, event precision and recall, speech-overlapping false positives, and latency to the first valid tracked face in each reappearance interval. A latency is null if the face never became valid in that interval. It also reports detector calls, inference percentiles and worker throughput excluding media decode and playback pacing. Compare the same manifest and config on the baseline and feature branch. To sweep yawn duration on development recordings, append a minimum duration in milliseconds after the output path. The report records the duration used.
+
+### Reproduce the synthetic comparisons
+
+With the pinned models installed, put the [public-domain NASA portrait](https://raw.githubusercontent.com/scikit-image/scikit-image/v0.24.0/skimage/data/astronaut.png) in an ignored working directory as `astronaut.png`. Its SHA-256 is `88431cd9653ccd539741b555fb0a46b61558b301d4110412b5bc28b5e3ea6cb5`.
+
+```bash
+fixture=evaluation-data/local/stage-13
+cp evaluation-data/manifests/portrait-motion.json "$fixture/"
+./scripts/evaluate.sh portrait-fixture "$fixture/astronaut.png" "$fixture/portrait-motion.mp4"
+./scripts/evaluate.sh tracking-annotations "$fixture/portrait-motion.json" models "$fixture/stage-13.json"
+./scripts/evaluate.sh mouth-fixture
+```
+
+To run the same harness on main at `2a20fde`, use a separate checkout or extracted archive and copy `TrackingEvaluation.java`, `SyntheticVideo.java`, `EvaluationRunner.java` and `MouthTraceEvaluation.java` from the feature into its evaluation package. Run the commands with absolute paths to the shared fixture manifest and model directory so both revisions process identical media. Keep the development fixture outside any physical holdout analysis. [Measured comparison and limitations](stage-13.md)

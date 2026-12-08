@@ -2,7 +2,12 @@ package com.driveralert.model;
 
 public record VisionSettings(Provider provider, boolean lighting, boolean denseOverlay, boolean irisOverlay,
                              boolean detectPhones, boolean phoneOverlay, double phoneConfidence,
-                             long phoneIntervalMillis) {
+                             long phoneIntervalMillis, boolean trackingDebug) {
+    public VisionSettings(Provider provider, boolean lighting, boolean denseOverlay, boolean irisOverlay,
+                          boolean detectPhones, boolean phoneOverlay, double phoneConfidence, long phoneIntervalMillis) {
+        this(provider, lighting, denseOverlay, irisOverlay, detectPhones, phoneOverlay, phoneConfidence,
+                phoneIntervalMillis, false);
+    }
     public enum Provider { AUTO, LEGACY, MODERN }
 
     public VisionSettings {

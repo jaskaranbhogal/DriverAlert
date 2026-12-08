@@ -87,10 +87,17 @@ public final class SessionSerializer {
                 }
                 int version = document.path("schemaVersion").intValue();
                 if (version == 1) {
-                    document.put("schemaVersion", SessionRecord.SCHEMA_VERSION);
                     document.putNull("distraction");
                     for (var sample : document.path("samples")) {
                         if (sample instanceof ObjectNode point) point.putNull("distraction");
+                    }
+                }
+                if (version == 1 || version == 2) {
+                    document.put("schemaVersion", SessionRecord.SCHEMA_VERSION);
+                    for (String key : new String[] {"initialConfiguration", "finalConfiguration"}) {
+                        if (document.path(key).path("fatigue") instanceof ObjectNode fatigue) {
+                            fatigue.put("wideMouthThreshold", 0);
+                        }
                     }
                 } else if (version != SessionRecord.SCHEMA_VERSION) {
                     throw new IOException("Unsupported session schema version.");

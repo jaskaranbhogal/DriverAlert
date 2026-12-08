@@ -78,6 +78,21 @@ class JsonSessionRepositoryTest {
     }
 
     @Test
+    void migratesPreviouslySavedVersionTwoMouthThresholds() throws IOException {
+        var old = record();
+        var document = (com.fasterxml.jackson.databind.node.ObjectNode) SessionSerializer.tree(old);
+        document.put("schemaVersion", 2);
+        for (String key : new String[] {"initialConfiguration", "finalConfiguration"}) {
+            var fatigue = (com.fasterxml.jackson.databind.node.ObjectNode) document.get(key).get("fatigue");
+            fatigue.remove("wideMouthThreshold");
+        }
+        var file = Files.writeString(temporary.resolve(old.id() + ".json"), document.toString());
+        var loaded = SessionSerializer.read(file);
+        assertEquals(old.initialConfiguration().fatigue(), loaded.initialConfiguration().fatigue());
+        assertEquals(old.finalConfiguration().fatigue(), loaded.finalConfiguration().fatigue());
+    }
+
+    @Test
     void failedAtomicWritePreservesDestinationAndCleansTemporaryFile() throws IOException {
         var file = Files.writeString(temporary.resolve("result.csv"), "previous");
         assertThrows(IOException.class, () -> AtomicFiles.write(file, true, output -> {

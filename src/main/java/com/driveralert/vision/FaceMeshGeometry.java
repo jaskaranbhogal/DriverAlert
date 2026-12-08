@@ -30,11 +30,23 @@ public final class FaceMeshGeometry {
         return Collections.unmodifiableList(dense);
     }
 
+    static List<Landmark> project(FloatBuffer output, FaceRegion region, int frameWidth, int frameHeight) {
+        if (output.remaining() != 1434) return List.of();
+        var dense = new ArrayList<Landmark>(478);
+        double cos = Math.cos(region.angle());
+        double sin = Math.sin(region.angle());
+        for (int i = 0; i < 478; i++) {
+            double u = (output.get(i * 3) / 256.0 - .5) * region.side();
+            double v = (output.get(i * 3 + 1) / 256.0 - .5) * region.side();
+            float x = (float) (region.x() + cos * u - sin * v);
+            float y = (float) (region.y() + sin * u + cos * v);
+            dense.add(x >= 0 && y >= 0 && x < frameWidth && y < frameHeight ? new Landmark(x, y) : null);
+        }
+        return Collections.unmodifiableList(dense);
+    }
+
     public static List<Landmark> map(List<Landmark> dense) {
         if (dense.size() != 478) return List.of();
-        if (dense.get(33) == null || dense.get(263) == null || distance(dense.get(33), dense.get(263)) < 16) {
-            return List.of();
-        }
         var points = new ArrayList<Landmark>(Collections.nCopies(68, null));
         for (int i = 0; i < TARGET.length; i++) points.set(TARGET[i], dense.get(MESH[i]));
         return Collections.unmodifiableList(points);

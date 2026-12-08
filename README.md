@@ -46,7 +46,7 @@ Run the setup and Maven commands from the project root so the app can find `mode
 
 Choose **Open video** and **Play video** to analyze a local recording, or choose **Webcam** and **Start**. While a webcam session is running, use **Calibrate** for a five-second personalized baseline. Open **Camera settings** to choose threshold mode, sensitivity, and caution or warning duration. **Last summary** opens the completed session's metrics. [Stage 4 guide](docs/stage-4.md)
 
-The fatigue panel shows current MAR and mouth status, potential yawns, average blink duration, rolling eye closure, and event rates. Rolling metrics use a 60-second window by default and become available after 10 valid seconds with at least 70% coverage. Choose the EAR, MAR, or closure trace from the analytics chart. In **Camera settings**, enable **Mouth points** or expand **Experimental fatigue settings** to change thresholds and coverage requirements. [Stage 5 guide](docs/stage-5.md)
+The fatigue panel shows current MAR, tracking confidence, mouth status and duration, completed yawn candidates, average blink duration, rolling eye closure, and event rates. Rolling metrics use a 60-second window by default and become available after 10 valid seconds with at least 70% coverage. Choose the EAR, MAR, or closure trace from the analytics chart. In **Camera settings**, enable **Lip contours** or expand **Experimental fatigue settings** to change thresholds and coverage requirements. Use **Mouth calibration** for optional provider-specific thresholds. [Stage 13 tracking and yawns](docs/stage-13.md)
 
 Expand **Head pose** for relative angles, tracking quality, orientation and neutral calibration. Choose **Head pose** in the chart selector for pitch, yaw and roll. **Camera settings → Head pose settings…** enables the axes and changes the experimental thresholds. [Stage 6 guide](docs/stage-6.md)
 
@@ -90,6 +90,7 @@ Run the webcam and audio acceptance checklist on a Mac while seated and stationa
 ## Documentation
 
 - [Stage 12 distraction and historical analytics](docs/stage-12.md)
+- [Stage 13 facial tracking and yawn recognition](docs/stage-13.md)
 - [Stage 11 vision providers](docs/stage-11.md)
 - [Provider benchmark](docs/vision-provider-comparison.md)
 - [Distraction evaluation](docs/distraction-evaluation.md)

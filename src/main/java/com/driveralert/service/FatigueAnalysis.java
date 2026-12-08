@@ -35,12 +35,15 @@ final class FatigueAnalysis {
         yawns = new YawnDetector(settings, maximumGapMillis);
     }
 
+    FatigueSettings settings() { return settings; }
+
     void configure(FatigueSettings next, long maximumGapMillis, boolean gapChanged) {
         boolean rollingChanged = next.windowMillis() != settings.windowMillis()
                 || next.minimumValidMillis() != settings.minimumValidMillis()
                 || next.minimumCoverage() != settings.minimumCoverage();
         boolean mouthChanged = next.mouthOpenThreshold() != settings.mouthOpenThreshold()
                 || next.mouthCloseThreshold() != settings.mouthCloseThreshold()
+                || next.wideMouthThreshold() != settings.wideMouthThreshold()
                 || next.minimumYawnMillis() != settings.minimumYawnMillis() || gapChanged;
         settings = next;
         if (rollingChanged) {
@@ -81,7 +84,7 @@ final class FatigueAnalysis {
         boolean eyeValid = usable && classifiedEyes != Eyes.UNKNOWN;
         boolean closed = classifiedEyes == Eyes.CLOSED;
 
-        var mouthMetrics = yawns.observe(mar, timestamp, usable);
+        var mouthMetrics = yawns.observe(mar, timestamp, reliable && detection.status() != DriverStatus.CALIBRATING);
         boolean mouthValid = mouthMetrics.status() != MouthMetrics.Status.UNAVAILABLE;
         var eyeReading = eyes.observe(timestamp, eyeValid, closed, detection.blinkCount() > previousBlinks, maximumGap);
         var mouthReading = mouth.observe(timestamp, mouthValid, false, mouthMetrics.potentialYawns() > previousYawns,

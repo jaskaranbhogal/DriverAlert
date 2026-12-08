@@ -8,15 +8,26 @@ import org.bytedeco.opencv.opencv_core.RectVector;
 
 public interface VisionProvider extends AutoCloseable {
     record Reading(List<LandmarkDetector.Landmark> mapped, List<LandmarkDetector.Landmark> dense, double quality,
-                   long detectionNanos, long landmarkNanos) {
+                   long detectionNanos, long landmarkNanos, Diagnostics diagnostics) {
+        public Reading(List<LandmarkDetector.Landmark> mapped, List<LandmarkDetector.Landmark> dense, double quality,
+                       long detectionNanos, long landmarkNanos) {
+            this(mapped, dense, quality, detectionNanos, landmarkNanos, Diagnostics.EMPTY);
+        }
         static Reading empty(long detectionNanos) {
             return new Reading(List.of(), List.of(), Double.NaN, detectionNanos, 0);
         }
     }
 
+    record Diagnostics(FaceRegion crop, double detectorConfidence, double presence, String reason,
+                       boolean recovering, boolean subjectChanged) {
+        public static final Diagnostics EMPTY = new Diagnostics(null, Double.NaN, Double.NaN, "", false, false);
+    }
+
     Provider provider();
     String version();
     Reading observe(Mat frame, RectVector faces);
+    default Reading observe(Mat frame, RectVector faces, long timestamp) { return observe(frame, faces); }
+    default void reset() {}
     @Override void close();
 
     @FunctionalInterface

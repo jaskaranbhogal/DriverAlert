@@ -9,6 +9,8 @@ import com.driveralert.detection.CalibrationService;
 import com.driveralert.detection.CalibrationService.Progress;
 import com.driveralert.detection.EyeAspectRatio;
 import com.driveralert.detection.MouthAspectRatio;
+import com.driveralert.detection.MouthCalibration;
+import com.driveralert.detection.TimedSmoother;
 import com.driveralert.model.AssessmentLevel;
 import com.driveralert.model.AssessmentSettings;
 import com.driveralert.model.DetectionProfile;
@@ -39,6 +41,7 @@ import com.driveralert.vision.FaceContinuity;
 import com.driveralert.vision.FaceMeshGeometry;
 import com.driveralert.vision.LegacyVisionProvider;
 import com.driveralert.vision.ModernVisionProvider;
+import com.driveralert.vision.MeshMouth;
 import com.driveralert.vision.PhoneDetector;
 import com.driveralert.vision.PhoneSampling;
 import com.driveralert.vision.VisionProvider;
@@ -196,6 +199,18 @@ public final class MonitoringService implements AutoCloseable {
         worker.setDaemon(true);
         return worker;
     });
+    public record MouthCalibrationStatus(String message, boolean active, boolean capturing,
+                                         double progress, boolean calibrated, boolean automatic) {}
+
+    private final java.util.EnumMap<VisionSettings.Provider, MouthCalibration.Thresholds> mouthProfiles =
+            new java.util.EnumMap<>(VisionSettings.Provider.class);
+    private final java.util.EnumMap<VisionSettings.Provider, MouthCalibration.Thresholds> manualMouthProfiles =
+            new java.util.EnumMap<>(VisionSettings.Provider.class);
+    private MouthCalibration mouthCalibration;
+    private boolean automaticMouth = true;
+    private boolean resetMouth;
+    private String mouthCalibrationMessage = "";
+
     private VisionSettings visionSettings = VisionSettings.defaults();
     private DistractionSettings distractionSettings = DistractionSettings.defaults();
     private GazeTracker.Action gazeAction = GazeTracker.Action.NONE;
@@ -258,12 +273,15 @@ public final class MonitoringService implements AutoCloseable {
         }
         active = true;
         gazeAction = GazeTracker.Action.NONE;
+        mouthCalibration = null;
+        mouthCalibrationMessage = "";
+        resetMouth = false;
         idle = new CompletableFuture<>();
         stopRequested = false;
         control = new Control(control.profile(), control.fatigue(), Action.APPLY);
         long started = System.nanoTime();
         pipeline = new ObservationPipeline(source.type(), started, new SessionRecord.Configuration(
-                control.profile(), control.fatigue(), poseControl.settings(), assessmentSettings, null));
+                control.profile(), effectiveMouthSettings(mouthSettingsProvider()), poseControl.settings(), assessmentSettings, null));
         poseControl = new PoseAnalysis.Control(poseControl.settings(), PoseAnalysis.Action.APPLY);
         latest.set(lifecycleSnapshot(State.STARTING, ""));
         executor.execute(this::runSession);
@@ -288,6 +306,7 @@ public final class MonitoringService implements AutoCloseable {
             return false;
         }
         source = selected;
+        mouthCalibrationMessage = "";
         latest.set(lifecycleSnapshot(State.IDLE, ""));
         return true;
     }
@@ -307,7 +326,7 @@ public final class MonitoringService implements AutoCloseable {
     public synchronized boolean calibrate() {
         var snapshot = latest.get();
         if (closed || stopRequested || source.isVideo() || snapshot.state() != State.RUNNING
-                || snapshot.calibration().state() == CalibrationService.State.COLLECTING) {
+                || mouthCalibration != null || snapshot.calibration().state() == CalibrationService.State.COLLECTING) {
             return false;
         }
         changeControl(new Control(control.profile(), control.fatigue(), Action.CALIBRATE), Progress.collecting(),
@@ -443,6 +462,81 @@ public final class MonitoringService implements AutoCloseable {
         return true;
     }
 
+    public synchronized FatigueSettings manualFatigueSettings() {
+        return applyMouthThresholds(manualMouthProfiles.get(mouthSettingsProvider()));
+    }
+
+    public synchronized void configureForCurrentProvider(DetectionProfile profile, FatigueSettings settings) {
+        if (closed || stopRequested && active) return;
+        var defaults = control.fatigue();
+        manualMouthProfiles.put(mouthSettingsProvider(), new MouthCalibration.Thresholds(
+                settings.mouthCloseThreshold(), settings.mouthOpenThreshold(), settings.wideMouthThreshold()));
+        configure(profile, settings.withMouthThresholds(defaults.mouthCloseThreshold(), defaults.mouthOpenThreshold(),
+                defaults.wideMouthThreshold()));
+    }
+
+    public synchronized void resetMouthProfiles() {
+        manualMouthProfiles.clear();
+        mouthProfiles.clear();
+        automaticMouth = true;
+        cancelMouthCalibration();
+    }
+
+    private VisionSettings.Provider mouthSettingsProvider() {
+        var activeProvider = latest.get().vision().active();
+        if (activeProvider != null) return activeProvider;
+        if (visionSettings.provider() != VisionSettings.Provider.AUTO) return visionSettings.provider();
+        return latest.get().vision().modernInstalled() ? VisionSettings.Provider.MODERN : VisionSettings.Provider.LEGACY;
+    }
+
+    public synchronized MouthCalibrationStatus mouthCalibrationStatus() {
+        var provider = latest.get().vision().active();
+        boolean calibrated = provider != null && mouthProfiles.containsKey(provider);
+        if (mouthCalibration == null) {
+            return new MouthCalibrationStatus(mouthCalibrationMessage, false, false, 0, calibrated, automaticMouth);
+        }
+        return new MouthCalibrationStatus(mouthCalibration.stage().instruction(), true, mouthCalibration.collecting(),
+                mouthCalibration.progress(), calibrated, automaticMouth);
+    }
+
+    public synchronized void advanceMouthCalibration() {
+        if (closed || stopRequested || source.isVideo() || latest.get().state() != State.RUNNING
+                || latest.get().calibration().state() == CalibrationService.State.COLLECTING) return;
+        if (mouthCalibration == null) {
+            mouthCalibration = new MouthCalibration();
+            mouthCalibrationMessage = "";
+            resetMouth = true;
+            assessmentRevision++;
+        } else {
+            mouthCalibration.capture();
+        }
+    }
+
+    public synchronized void cancelMouthCalibration() {
+        mouthCalibration = null;
+        mouthCalibrationMessage = "";
+        resetMouth = true;
+        assessmentRevision++;
+    }
+
+    public synchronized void useAutomaticMouth(boolean automatic) {
+        if (automaticMouth != automatic) {
+            automaticMouth = automatic;
+            resetMouth = true;
+            assessmentRevision++;
+        }
+    }
+
+    private FatigueSettings effectiveMouthSettings(VisionSettings.Provider provider) {
+        var profile = automaticMouth && !source.isVideo() ? mouthProfiles.get(provider) : null;
+        return applyMouthThresholds(profile == null ? manualMouthProfiles.get(provider) : profile);
+    }
+
+    private FatigueSettings applyMouthThresholds(MouthCalibration.Thresholds profile) {
+        return profile == null ? control.fatigue()
+                : control.fatigue().withMouthThresholds(profile.close(), profile.open(), profile.wide());
+    }
+
     public synchronized boolean calibrateGaze(GazeTracker.Action action) {
         var frame = latest.get();
         if (closed || stopRequested || source.isVideo() || frame.state() != State.RUNNING
@@ -494,15 +588,38 @@ public final class MonitoringService implements AutoCloseable {
     private synchronized long publishFrame(EyeMetrics eyes, double mar, HeadPoseEstimate estimate, String tracking,
                                            int landmarks, double fps, String error, ImageConverter.Preview pixels,
                                            FrameSource.FrameTime timing, long published, VisionStatus vision,
-                                           PhoneSampling.Sample phone, Point2D iris) {
+                                           PhoneSampling.Sample phone, Point2D iris, boolean subjectChanged) {
         if (stopRequested) {
             return 0;
         }
         var input = new DistractionTracker.Input(iris, phone.confidence(), phone.available(), phone.fresh(), gazeAction, vision);
         gazeAction = GazeTracker.Action.NONE;
+        boolean calibrating = mouthCalibration != null;
+        if (calibrating) {
+            if (subjectChanged) {
+                cancelMouthCalibration();
+                mouthCalibrationMessage = "Tracking changed. Restart mouth calibration.";
+            } else {
+                var features = vision.features();
+                double raw = features.mouthConfidence() >= .70 || vision.active() == VisionSettings.Provider.LEGACY
+                        ? features.rawMouth() : Double.NaN;
+                mouthCalibration.observe(raw, timing.observationNanos());
+                if (mouthCalibration.complete()) {
+                    var result = mouthCalibration.result();
+                    result.ifPresent(profile -> mouthProfiles.put(vision.active(), profile));
+                    if (result.isPresent()) automaticMouth = true;
+                    mouthCalibrationMessage = result.isPresent() ? "Calibrated for " + vision.active()
+                            : "The captures overlap. Retry with three distinct openings.";
+                    mouthCalibration = null;
+                    assessmentRevision++;
+                }
+            }
+        }
         var observation = pipeline.observe(control, poseControl, assessmentSettings, assessmentRevision,
                 latest.get().pose().calibration().state() == PoseCalibrationResult.State.COLLECTING,
-                eyes, mar, estimate, timing, fps, published, performance != null, input, distractionSettings);
+                eyes, calibrating ? Double.NaN : mar, estimate, timing, fps, published, performance != null, input,
+                distractionSettings, effectiveMouthSettings(vision.active()), resetMouth || subjectChanged);
+        resetMouth = false;
         var reading = observation.eyes();
         if (!reading.profile().equals(control.profile())) {
             control = new Control(reading.profile(), control.fatigue(), Action.APPLY);
@@ -514,7 +631,8 @@ public final class MonitoringService implements AutoCloseable {
         }
         latest.set(new Snapshot(State.RUNNING, tracking, landmarks, fps, error, pixels, timing.receivedNanos(),
                 reading.detection(), source, reading.profile(), reading.calibration(), observation.pose(),
-                observation.assessment(), vision, observation.distraction()));
+                observation.assessment(), vision.withPoseAvailable(observation.pose().estimate().isPresent()),
+                observation.distraction()));
         return observation.assessmentNanos();
     }
 
@@ -614,6 +732,12 @@ public final class MonitoringService implements AutoCloseable {
             double fps = 0;
             var phoneSampling = new PhoneSampling(settings.phoneIntervalMillis());
             var continuity = new FaceContinuity();
+            var mouthFilter = new TimedSmoother(160, 45, .055);
+            var leftFilter = new TimedSmoother(125, 22, .02);
+            var rightFilter = new TimedSmoother(125, 22, .02);
+            boolean modern = provider.provider() == VisionSettings.Provider.MODERN;
+            int previousWidth = 0;
+            int previousHeight = 0;
             long observationGap = TimeUnit.MILLISECONDS.toNanos(latest.get().detection().settings().maximumObservationGapMillis());
 
             while (!stopping.getAsBoolean()) {
@@ -630,23 +754,36 @@ public final class MonitoringService implements AutoCloseable {
                 List<LandmarkDetector.Landmark> landmarks = List.of();
                 List<LandmarkDetector.Landmark> dense = List.of();
                 double quality = Double.NaN;
+                var diagnostics = VisionProvider.Diagnostics.EMPTY;
+                int width = frame.cols();
+                int height = frame.rows();
+                boolean subjectChanged = previousWidth > 0 && (width != previousWidth || height != previousHeight);
+                previousWidth = width;
+                previousHeight = height;
 
                 faces.resize(0);
                 try {
-                    var observation = provider.observe(frame, faces);
+                    if (!timing.reliable() || subjectChanged) provider.reset();
+                    var observation = provider.observe(frame, faces, timing.observationNanos());
+                    if (!timing.reliable()) provider.reset();
                     faceNanos = observation.detectionNanos();
                     landmarkNanos = observation.landmarkNanos();
                     landmarks = observation.mapped();
                     dense = observation.dense();
                     quality = observation.quality();
+                    diagnostics = observation.diagnostics();
+                    subjectChanged = subjectChanged || diagnostics.subjectChanged() || faces.size() > 1;
                     tracking = faces.empty() ? "Unavailable · no face" : faces.size() > 1
                             ? "Unavailable · multiple faces" : landmarks.isEmpty()
                             ? "One face · landmarks unavailable" : "One face · tracking";
+                    if (diagnostics.recovering()) tracking = "Reacquiring · features unavailable";
                 } catch (RuntimeException e) {
                     error = "Face or landmark processing failed for the current frame.";
                     LOG.log(System.Logger.Level.DEBUG, error, e);
                     tracking = "Unavailable · processing error";
                     faces.resize(0);
+                    provider.reset();
+                    subjectChanged = true;
                 }
 
                 FaceContinuity.Box candidate = null;
@@ -656,11 +793,13 @@ public final class MonitoringService implements AutoCloseable {
                                 box.y() + box.height() / 2.0, Math.sqrt((double) box.width() * box.height()));
                     }
                 }
-                if (!continuity.observe(candidate, timing.observationNanos(), observationGap) && candidate != null) {
+                if ((!continuity.observe(candidate, timing.observationNanos(), observationGap) && candidate != null)
+                        || subjectChanged && candidate != null) {
                     landmarks = List.of();
                     dense = List.of();
                     quality = Double.NaN;
                     tracking = "One face · reacquiring";
+                    subjectChanged = true;
                 }
 
                 PhoneSampling.Sample phone;
@@ -671,10 +810,27 @@ public final class MonitoringService implements AutoCloseable {
                     LOG.log(System.Logger.Level.DEBUG, "Phone inference unavailable for this frame", e);
                     phone = PhoneSampling.Sample.unavailable();
                 }
-                var iris = FaceMeshGeometry.irisOffsets(dense).orElse(null);
+                var eyes = timing.reliable() ? measureEyes(landmarks, timing.observationNanos(), modern)
+                        : EyeMetrics.unavailable(timing.observationNanos());
+                if (modern) {
+                    double left = leftFilter.observe(eyes.leftEAR(), timing.observationNanos());
+                    double right = rightFilter.observe(eyes.rightEAR(), timing.observationNanos());
+                    eyes = new EyeMetrics(left, right, eyes.trackingValid(), timing.observationNanos());
+                }
+                var iris = eyes.trackingValid() ? FaceMeshGeometry.irisOffsets(dense).orElse(null) : null;
+                var mouth = modern && timing.reliable() ? MeshMouth.measure(dense) : MeshMouth.Reading.UNAVAILABLE;
+                double rawMar = modern ? mouth.opening()
+                        : timing.reliable() ? measureMouth(landmarks) : Double.NaN;
+                double mouthConfidence = modern && Double.isFinite(rawMar) ? quality * mouth.geometry() : Double.NaN;
+                boolean validMouth = Double.isFinite(rawMar) && (!modern || mouthConfidence >= .70);
+                double mar = mouthFilter.observe(validMouth ? rawMar : Double.NaN, timing.observationNanos());
                 long imageStart = clock();
-                annotator.draw(frame, faces, landmarks, landmarkOverlay, mouthOverlay);
-                annotator.drawExtras(frame, dense, settings.denseOverlay(), settings.irisOverlay(),
+                annotator.draw(frame, faces, landmarks, landmarkOverlay, mouthOverlay && !modern && validMouth,
+                        eyes.leftValid(), eyes.rightValid());
+                if (modern && mouthOverlay && validMouth) annotator.drawLips(frame, dense, timing.observationNanos());
+                else annotator.resetLips();
+                if (settings.trackingDebug()) annotator.drawCrop(frame, diagnostics.crop());
+                annotator.drawExtras(frame, dense, settings.denseOverlay(), settings.irisOverlay() && iris != null,
                         settings.phoneOverlay() ? phone.boxes() : List.of());
                 var pixels = ImageConverter.copy(frame, bgra);
                 long imageNanos = clock() - imageStart;
@@ -689,23 +845,26 @@ public final class MonitoringService implements AutoCloseable {
                 if (!timing.reliable() && error.isEmpty()) {
                     error = "Video frame timing was estimated. Fatigue measurements are unavailable for this frame.";
                 }
-                var eyes = timing.reliable() ? measureEyes(landmarks, timing.observationNanos())
-                        : EyeMetrics.unavailable(timing.observationNanos());
-                double mar = timing.reliable() ? measureMouth(landmarks) : Double.NaN;
                 HeadPoseEstimate pose = null;
                 if (timing.reliable() && !landmarks.isEmpty()) {
                     try {
                         long phase = clock();
-                        pose = poseEstimator.estimate(landmarks, frame.cols(), frame.rows());
+                        pose = modern ? poseEstimator.estimateMesh(dense, frame.cols(), frame.rows())
+                                : poseEstimator.estimate(landmarks, frame.cols(), frame.rows());
                         poseNanos = clock() - phase;
                     } catch (RuntimeException e) {
                         LOG.log(System.Logger.Level.DEBUG, "Head pose unavailable for this frame.", e);
                     }
                 }
+                var features = new VisionStatus.Features(timing.reliable() && !landmarks.isEmpty(), eyes.leftValid(),
+                        eyes.rightValid(), mouthConfidence, pose != null, iris != null, rawMar,
+                        diagnostics.detectorConfidence(), diagnostics.presence(),
+                        trackingRejection(error, diagnostics, faces.size(), rawMar, validMouth));
                 var vision = new VisionStatus(info.active(), info.version(), info.detail(), info.modernInstalled(),
-                        info.phoneInstalled(), info.phoneReady(), quality, faceNanos + landmarkNanos, phone.inferenceNanos());
+                        info.phoneInstalled(), info.phoneReady(), quality, faceNanos + landmarkNanos, phone.inferenceNanos(),
+                        features);
                 long assessmentNanos = publishFrame(eyes, mar, pose, tracking, dense.isEmpty() ? landmarks.size() : dense.size(),
-                        fps, error, pixels, timing, System.nanoTime(), vision, phone, iris);
+                        fps, error, pixels, timing, System.nanoTime(), vision, phone, iris, subjectChanged);
                 if (performance != null) {
                     performance.accept(new FramePerformance(frame.cols(), frame.rows(), timing.observationNanos(),
                             clock() - frameStart, faceNanos, landmarkNanos, poseNanos,
@@ -715,18 +874,36 @@ public final class MonitoringService implements AutoCloseable {
         }
     }
 
+    private static String trackingRejection(String error, VisionProvider.Diagnostics diagnostics, long faces,
+                                            double rawMar, boolean validMouth) {
+        if (!error.isEmpty()) return error;
+        if (!diagnostics.reason().isEmpty()) return diagnostics.reason();
+        if (faces > 1) return "Multiple faces";
+        if (faces == 0) return "No detectable face";
+        if (!Double.isFinite(rawMar)) return "Mouth geometry unavailable";
+        return validMouth ? "" : "Low mouth confidence";
+    }
+
     private long clock() {
         return performance == null ? 0 : System.nanoTime();
     }
 
     static EyeMetrics measureEyes(List<LandmarkDetector.Landmark> landmarks, long timestamp) {
+        return measureEyes(landmarks, timestamp, false);
+    }
+
+    private static EyeMetrics measureEyes(List<LandmarkDetector.Landmark> landmarks, long timestamp, boolean modern) {
         if (landmarks.size() != LandmarkDetector.LANDMARK_COUNT) {
             return EyeMetrics.unavailable(timestamp);
         }
         var left = contour(landmarks, LandmarkDetector.SECOND_EYE_START, LandmarkDetector.EYE_POINT_COUNT);
         var right = contour(landmarks, LandmarkDetector.FIRST_EYE_START, LandmarkDetector.EYE_POINT_COUNT);
-        return hasEyeWidth(left) && hasEyeWidth(right)
-                ? EyeAspectRatio.measure(left, right, timestamp) : EyeMetrics.unavailable(timestamp);
+        double leftWidth = eyeWidth(left);
+        double rightWidth = eyeWidth(right);
+        double greater = Math.max(leftWidth, rightWidth);
+        double minimum = modern ? Math.max(5, .50 * greater) : 1;
+        return new EyeMetrics(leftWidth >= minimum ? EyeAspectRatio.calculate(left) : Double.NaN,
+                rightWidth >= minimum ? EyeAspectRatio.calculate(right) : Double.NaN, true, timestamp);
     }
 
     static double measureMouth(List<LandmarkDetector.Landmark> landmarks) {
@@ -735,8 +912,8 @@ public final class MonitoringService implements AutoCloseable {
                         MouthAspectRatio.POINT_COUNT)) : Double.NaN;
     }
 
-    private static boolean hasEyeWidth(Point2D[] points) {
-        return points[0] != null && points[3] != null && points[0].distanceTo(points[3]) >= 1;
+    private static double eyeWidth(Point2D[] points) {
+        return points[0] != null && points[3] != null ? points[0].distanceTo(points[3]) : 0;
     }
 
     private static Point2D[] contour(List<LandmarkDetector.Landmark> landmarks, int start, int count) {

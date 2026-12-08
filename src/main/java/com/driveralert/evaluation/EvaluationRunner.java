@@ -49,6 +49,12 @@ public final class EvaluationRunner {
                 evaluate(Path.of(args[1]), Path.of(args[2]));
             }
             case "suite" -> suite(args);
+            case "portrait-fixture" -> {
+                if (args.length != 3) throw new IllegalArgumentException("Usage: portrait-fixture ASTRONAUT_PNG OUTPUT_MP4");
+                SyntheticVideo.portraitMotion(Path.of(args[1]), Path.of(args[2]));
+            }
+            case "mouth-fixture" -> MouthTraceEvaluation.command();
+            case "tracking-annotations" -> TrackingEvaluation.command(args);
             case "vision-benchmark" -> VisionBenchmark.command(args);
             case "distraction-annotations" -> DistractionEvaluation.command(args);
             case "benchmark", "benchmark-fixture" -> PerformanceBenchmark.command(args);

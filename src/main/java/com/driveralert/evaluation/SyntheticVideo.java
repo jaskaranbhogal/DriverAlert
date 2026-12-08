@@ -1,6 +1,9 @@
 package com.driveralert.evaluation;
 
 import java.awt.Color;
+import java.awt.AlphaComposite;
+import java.awt.geom.AffineTransform;
+import javax.imageio.ImageIO;
 import java.awt.GradientPaint;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -43,6 +46,62 @@ final class SyntheticVideo {
         } finally {
             draw.dispose();
         }
+    }
+
+    static void portraitMotion(Path source, Path output) throws IOException {
+        var original = ImageIO.read(source.toFile());
+        if (original == null || original.getWidth() != 512 || original.getHeight() != 512) {
+            throw new IOException("Expected the 512 × 512 scikit-image astronaut fixture.");
+        }
+        var portrait = original.getSubimage(150, 30, 150, 185);
+        var image = new BufferedImage(640, 480, BufferedImage.TYPE_3BYTE_BGR);
+        var draw = image.createGraphics();
+        draw.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        var pixels = ((DataBufferByte) image.getRaster().getDataBuffer()).getData();
+        try (var recorder = new FFmpegFrameRecorder(output.toFile(), 640, 480);
+             var converter = new OpenCVFrameConverter.ToMat();
+             var mat = new Mat(480, 640, CV_8UC3)) {
+            recorder.setVideoCodec(AV_CODEC_ID_MPEG4);
+            recorder.setVideoBitrate(4_000_000);
+            recorder.setFrameRate(30);
+            recorder.start();
+            for (int i = 0; i < 330; i++) {
+                draw.setColor(new Color(43, 48, 51));
+                draw.fillRect(0, 0, 640, 480);
+                if (i < 60 || i >= 210) {
+                    portrait(draw, portrait, i >= 270 ? 172 : 320, 230, 1.9, 0);
+                    if (i >= 270 && i < 310) portrait(draw, portrait, 468, 240, 1.65, 0);
+                } else if (i < 120) {
+                    double roll = Math.sin((i - 60) * Math.PI / 30) * Math.toRadians(52);
+                    portrait(draw, portrait, 320, 228, 1.9, roll);
+                } else if (i < 180) {
+                    double movement = Math.sin((i - 120) * Math.PI / 59);
+                    portrait(draw, portrait, 320 - 220 * movement, 230, 1.9 + .55 * movement, 0);
+                    if (i >= 150 && i < 156) {
+                        draw.setColor(new Color(43, 48, 51));
+                        draw.fillRect(0, 0, 250, 480);
+                    }
+                }
+                if (i >= 240 && i < 270) {
+                    draw.setComposite(AlphaComposite.SrcOver.derive(.52f));
+                    draw.setColor(Color.BLACK);
+                    draw.fillRect(0, 0, 640, 480);
+                    draw.setComposite(AlphaComposite.SrcOver);
+                }
+                mat.data().put(pixels);
+                recorder.record(converter.convert(mat));
+            }
+        } finally {
+            draw.dispose();
+        }
+    }
+
+    private static void portrait(Graphics2D draw, BufferedImage portrait, double x, double y, double scale, double roll) {
+        var transform = AffineTransform.getTranslateInstance(x, y);
+        transform.rotate(roll);
+        transform.scale(scale, scale);
+        transform.translate(-portrait.getWidth() / 2.0, -portrait.getHeight() / 2.0);
+        draw.drawImage(portrait, transform, null);
     }
 
     private static void drawFace(Graphics2D draw, int frame) {

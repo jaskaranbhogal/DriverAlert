@@ -80,7 +80,7 @@ class EyeAspectRatioTest {
     void requiresTwoValidEyes() {
         var metrics = EyeAspectRatio.measure(eye(4), null, 100);
         assertFalse(metrics.trackingValid());
-        assertTrue(Double.isNaN(metrics.leftEAR()));
+        assertEquals(.4, metrics.leftEAR(), EPSILON);
         assertTrue(Double.isNaN(metrics.rightEAR()));
         assertTrue(Double.isNaN(metrics.averageEAR()));
     }
