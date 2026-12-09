@@ -27,4 +27,4 @@ A dedicated background writer saves whole profile snapshots in submission order.
 
 The wizard reuses `CalibrationService`, `MouthCalibration`, `HeadPoseCalibration`, and `GazeTracker`. Capture and inference continue on the existing monitoring worker. The analysis pipeline breaks event continuity and withholds eye, mouth, pose, gaze, and phone observations while calibration is active. Completed counters stay visible. Monitoring resumes with fresh temporal evidence after finishing or canceling. JavaFX updates the dialog and preview from published state, and file writes run independently of both JavaFX and capture.
 
-[Automated and native results](stage-17.md) · [Stationary acceptance procedure](testing.md#stages-16-and-17-acceptance)
+[Automated and native results](stage-17.md) · [Stationary acceptance procedure](../testing.md#stages-16-and-17-acceptance)

@@ -30,7 +30,7 @@ The installed Face Mesh model, SHA-256 `f38c3321ceffbc9e95103480ad38cc3f52e7e1bd
 
 - Inner corners are 78 and 308. The five upper/lower pairs are 81/178, 82/87, 13/14, 312/317 and 311/402. The preview joins the full upper and lower inner rails.
 - Let `u = (right − left) / width` and let `v = (−u.y, u.x)` point down across the mouth. Each opening ratio is `dot(lower − upper, v) / width`. Native MAR is the median of the available ratios. The central pair and at least two other pairs must be present.
-- Width relative to face height, downward orientation, pair order, crossing, tangential shear and agreement among pairs guard against bad geometry. Mouth confidence is mesh presence multiplied by the share of usable pairs. Modern mouth observations require at least .70 by that measure. The score is a diagnostic heuristic. [Model setup](../models/README.md)
+- Width relative to face height, downward orientation, pair order, crossing, tangential shear and agreement among pairs guard against bad geometry. Mouth confidence is mesh presence multiplied by the share of usable pairs. Modern mouth observations require at least .70 by that measure. The score is a diagnostic heuristic. [Model setup](../../models/README.md)
 - The local axis removes image-plane roll and dividing by mouth width removes uniform scale. Foreshortening at strong yaw or pitch can still change the ratio. The calculation uses projected geometry because the model's relative depth lacks camera calibration.
 - Responsive time-based filters smooth EAR, MAR and lip overlays. Ratio filters reset on invalid samples, clock discontinuities or long gaps. Each new worker session starts with fresh state. The eye filter has a shorter time constant than the mouth filter.
 
@@ -60,7 +60,7 @@ On reliable closure, a qualifying episode increments the completed candidate cou
 
 ## Evaluation
 
-See [the recording protocol and reproduction commands](evaluation.md#stage-13-facial-tracking). Both native runs used the same 330-frame, 640 × 480, 30 FPS encoded clip on an Apple M2 with Java 25.0.4.1 and the pinned models. The clip animates a single public-domain portrait with roll, position and scale changes, lower illumination, occlusion, absence, and a second copy of the portrait. It can measure image-plane changes and tracking recovery. Actual yaw, pitch, expression and speech require recordings. Processing FPS excludes media decode and playback pacing. YOLOX was disabled for the face-only comparison.
+See [the recording protocol and reproduction commands](../evaluation.md#stage-13-facial-tracking). Both native runs used the same 330-frame, 640 × 480, 30 FPS encoded clip on an Apple M2 with Java 25.0.4.1 and the pinned models. The clip animates a single public-domain portrait with roll, position and scale changes, lower illumination, occlusion, absence, and a second copy of the portrait. It can measure image-plane changes and tracking recovery. Actual yaw, pitch, expression and speech require recordings. Processing FPS excludes media decode and playback pacing. YOLOX was disabled for the face-only comparison.
 
 | Native fixture | Main `2a20fde` | Stage 13 |
 | --- | ---: | ---: |

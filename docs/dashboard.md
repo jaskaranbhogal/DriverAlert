@@ -31,4 +31,4 @@ Use a stationary setup and install the pinned models before checking the webcam.
 
 `./mvnw -B clean verify` runs the full suite, including tests for stale and partial tracking, yawn presentation and warning precedence. The JavaFX smoke test uses a local recorded fixture to check the four sections, compact and larger layouts, the diagnostic toggle, charts, settings, history, replay, source failures and stop. [GUI smoke test instructions](testing.md) · [Historical Stage 3 screenshots](screenshots/)
 
-[Guided calibration and profile controls](stage-16.md)
+[Guided calibration and profile controls](stages/stage-16.md)

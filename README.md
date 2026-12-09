@@ -7,7 +7,46 @@ DriverAlert is a local Java desktop research prototype that tracks observable ey
 - **History** retains sessions locally and supports event timelines, comparison, and CSV, JSON and HTML exports.
 - **Settings** contains camera and audio controls, calibration, vision providers, and advanced detection settings. Enable **Diagnostic mode** while stopped to inspect model details in Analytics.
 
-Auto vision uses YuNet and Face Mesh V2 when installed, with Haar/LBF as a fallback. Eye closure requires two reliable eye measurements. Mouth and head readings can remain available independently. [Interface guide](docs/dashboard.md) · [Facial tracking and yawn recognition](docs/stage-13.md)
+Auto vision uses YuNet and Face Mesh V2 when installed, with Haar/LBF as a fallback. Eye closure requires two reliable eye measurements. Mouth and head readings can remain available independently. [Interface guide](docs/dashboard.md) · [Facial tracking and yawn recognition](docs/stages/stage-13.md)
+
+## Design prototype
+
+[Open the interactive DriverAlert Figma prototype](https://www.figma.com/proto/Low1yeta89qQijn5Wz2W8A/Jaskaran-Bhogal-s-team-library?node-id=3312-43&p=f&t=BCJGXm1Id1wFEAiU-1&scaling=min-zoom&content-scaling=fixed&page-id=0%3A1&starting-point-node-id=3312%3A43&show-proto-sidebar=1)
+
+## UML class diagram
+
+Selected application classes and interfaces (not an exhaustive class inventory).
+
+```mermaid
+classDiagram
+    direction TB
+    DriverAlertApp ..> DashboardController : loads UI
+    DashboardController --> MonitoringService : controls
+    DashboardController --> AlertService : plays alerts
+    DashboardController ..> AlertCoordinator : selects alert
+    DashboardController --> CalibrationDialog
+    CalibrationDialog --> MonitoringService
+    MonitoringService ..> FrameSource : reads
+    FrameSource <|.. WebcamSource
+    FrameSource <|.. VideoFileSource
+    MonitoringService ..> VisionProvider : selects
+    VisionProvider <|.. ModernVisionProvider
+    VisionProvider <|.. LegacyVisionProvider
+    MonitoringService --> ObservationPipeline
+    MonitoringService --> CalibrationWizard
+    MonitoringService --> CalibrationStore
+    ObservationPipeline --> SessionAnalysis
+    ObservationPipeline --> PoseAnalysis
+    ObservationPipeline --> FatigueAssessmentEngine
+    ObservationPipeline --> SessionTimeline
+    SessionAnalysis --> FatigueAnalysis
+    SessionHistoryView --> SessionHistoryService
+    SessionHistoryService --> SessionRepository
+    SessionRepository <|.. JsonSessionRepository
+    SessionHistoryService ..> SessionRecord
+```
+
+See [architecture and threading](docs/architecture.md) for the runtime data flow and lifecycle.
 
 ## Requirements
 
@@ -34,11 +73,11 @@ Run the setup and Maven commands from the project root so the app can find `mode
 
 On **Dashboard**, choose **Webcam** and **Start**, or choose **Open video…** and **Play video**. The preview remains visible during warnings. The session panel shows potential yawns, confirmed inattention warnings and elapsed time. When a feature is obscured, its state shows as unavailable.
 
-With the webcam running, choose **Calibrate…** to guide eye, mouth, head pose, and forward gaze calibration. Accepted values save locally and load for the matching vision provider and model. Use **Settings → Calibration** to recalibrate or reset individual measurements. While monitoring, **Analytics** displays the selected live signal and its last 15 seconds. The rolling fatigue metrics use a 60-second window by default and become available after 10 valid seconds at 70% coverage. [Interface guide](docs/dashboard.md) · [Fatigue assessment](docs/stage-7.md)
+With the webcam running, choose **Calibrate…** to guide eye, mouth, head pose, and forward gaze calibration. Accepted values save locally and load for the matching vision provider and model. Use **Settings → Calibration** to recalibrate or reset individual measurements. While monitoring, **Analytics** displays the selected live signal and its last 15 seconds. The rolling fatigue metrics use a 60-second window by default and become available after 10 valid seconds at 70% coverage. [Interface guide](docs/dashboard.md) · [Fatigue assessment](docs/stages/stage-7.md)
 
 ## History, reports and research
 
-Open **History** after stopping webcam monitoring or finishing a clip. Open **Last summary** to review the latest result or choose **Save latest session** to retain it locally. Automatic saving starts off. Turning it on keeps future completed sessions on this device across restarts. Search and sort saved sessions, select a session to open its summary, filter events or inspect charts, and select multiple rows to compare. Comparison identifies settings differences that affect score interpretation. Choose the report format and destination in **Export**. [History and export details](docs/stage-8.md)
+Open **History** after stopping webcam monitoring or finishing a clip. Open **Last summary** to review the latest result or choose **Save latest session** to retain it locally. Automatic saving starts off. Turning it on keeps future completed sessions on this device across restarts. Search and sort saved sessions, select a session to open its summary, filter events or inspect charts, and select multiple rows to compare. Comparison identifies settings differences that affect score interpretation. Choose the report format and destination in **Export**. [History and export details](docs/stages/stage-8.md)
 
 ```bash
 ./scripts/evaluate.sh evaluate evaluation-data/manifests/synthetic-development.json target/research
@@ -73,30 +112,11 @@ Run the webcam and audio acceptance checklist on a Mac while seated and stationa
 
 ## Documentation
 
-- [Stage 16 guided calibration and local profiles](docs/stage-16.md)
-- [Stage 17 automated validation and provider benchmarks](docs/stage-17.md)
-- [Stage 12 distraction and historical analytics](docs/stage-12.md)
-- [Stage 13 facial tracking and yawn recognition](docs/stage-13.md)
-- [Stage 11 vision providers](docs/stage-11.md)
-- [Provider benchmark](docs/vision-provider-comparison.md)
-- [Distraction evaluation](docs/distraction-evaluation.md)
-- [Stage 10 desktop release preparation and recorded demonstration](docs/stage-10.md)
-- [Stage 9 production evaluation and measured benchmarks](docs/stage-9.md)
-- [Stage 8 local session analytics and report exports](docs/stage-8.md)
-- [Architecture and lifecycle](docs/architecture.md)
-- [Stage 7 combined scoring, evidence and alerts](docs/stage-7.md)
-- [Stage 6 head pose, calibration, and orientation](docs/stage-6.md)
-- [Stage 5 fatigue indicators, settings, and verification](docs/stage-5.md)
-- [Stage 4 calibration, recorded video, and summaries](docs/stage-4.md)
-
-- [Dashboard and desktop verification](docs/dashboard.md)
-- [Implementation plan](docs/Implementation%20plan.md)
-- [EAR and detection algorithms](docs/algorithms.md)
-- [Monitoring contract for dashboard integration](docs/monitoring-contract.md)
-- [Automated checks and webcam acceptance](docs/testing.md)
-- [Model setup](models/README.md)
-- [Third-party notices](THIRD_PARTY_NOTICES.md)
-- [Technical references](docs/references.md)
+- [Documentation index and development stages 1–18](docs/README.md)
+- [Technical implementation plan](docs/Implementation%20plan.md)
+- [Final technical validation and benchmarks](docs/stages/stage-17.md)
+- [CSC311 presentation and submission materials](docs/presentation/README.md)
+- [Model setup](models/README.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Contributors
 

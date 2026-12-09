@@ -47,15 +47,15 @@ The variable-rate synthetic mouth fixture separately yielded 2 / 0 / 1 at the de
 
 The JavaFX smoke exercised the compact and expanded dashboard, calibration controls during recorded playback, all four sections, charts, settings, preview delivery, history save and inspection, EOF, replay, Stop, missing input, and source switching. Exports and audio routing are covered by the automated suite.
 
-The native phone-enabled benchmark completed all 330 portrait frames for both providers and issued 30 YOLOX inference calls each. The positive phone photo produced one detected box at confidence 0.871. A separate generated portrait-and-blank clip matched all 24 labeled gaze-unavailable samples and all 24 no-phone samples, with zero distraction warnings. [Distraction fixtures](distraction-evaluation.md)
+The native phone-enabled benchmark completed all 330 portrait frames for both providers and issued 30 YOLOX inference calls each. The positive phone photo produced one detected box at confidence 0.871. A separate generated portrait-and-blank clip matched all 24 labeled gaze-unavailable samples and all 24 no-phone samples, with zero distraction warnings. [Distraction fixtures](../distraction-evaluation.md)
 
 The procedural pipeline benchmark also completed at 320 × 240 and 640 × 480. After excluding 20 of 100 frames as warm-up, processing throughput was 122.44 and 118.43 FPS respectively, with 64 successful fits in each 80-frame sample. These values describe the generated fixture on this host.
 
-Physical checks still include camera permission and device release, the four captures with a live participant, human yaw and pitch, natural blinks and yawns, gaze and phone behavior, speaker output, and sustained monitoring under typical lighting and occlusion. [Stationary acceptance checklist](testing.md#stages-16-and-17-acceptance)
+Physical checks still include camera permission and device release, the four captures with a live participant, human yaw and pitch, natural blinks and yawns, gaze and phone behavior, speaker output, and sustained monitoring under typical lighting and occlusion. [Stationary acceptance checklist](../testing.md#stages-16-and-17-acceptance)
 
 ## Reproduce
 
-Generate the Stage 13 portrait clip using the [pinned portrait and fixture instructions](evaluation.md#reproduce-the-synthetic-comparisons). Make two copies of the manifest beside the same clip, changing only `requestedProvider`.
+Generate the Stage 13 portrait clip using the [pinned portrait and fixture instructions](../evaluation.md#reproduce-the-synthetic-comparisons). Make two copies of the manifest beside the same clip, changing only `requestedProvider`.
 
 ```bash
 fixture=evaluation-data/local/stage-13
@@ -69,4 +69,4 @@ sed 's/"MODERN"/"LEGACY"/' "$fixture/portrait-motion.json" > "$fixture/legacy.js
 ./scripts/smoke-gui.sh "$fixture/portrait-motion.mp4" target/gui-smoke
 ```
 
-To reproduce the process-level results on macOS, build the runtime classpath first and time the Java launcher directly with `/usr/bin/time -lp`, using one JVM for each provider. Timing `scripts/evaluate.sh` includes Maven. The tracking report includes per-condition feature counts and per-phase inference percentiles. [Evaluation protocol](evaluation.md#stage-13-facial-tracking)
+To reproduce the process-level results on macOS, build the runtime classpath first and time the Java launcher directly with `/usr/bin/time -lp`, using one JVM for each provider. Timing `scripts/evaluate.sh` includes Maven. The tracking report includes per-condition feature counts and per-phase inference percentiles. [Evaluation protocol](../evaluation.md#stage-13-facial-tracking)
