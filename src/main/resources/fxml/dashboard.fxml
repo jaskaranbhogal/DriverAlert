@@ -83,12 +83,6 @@
             </HBox>
             <Label fx:id="audioNote" styleClass="muted" visible="false" managed="${audioNote.visible}" wrapText="true"/>
         </VBox>
-        <Button fx:id="calibrateButton" text="Calibrate eyes" onAction="#calibrate"/>
-        <Button fx:id="cancelCalibration" text="Cancel" onAction="#cancelCalibration" visible="false"
-                managed="${cancelCalibration.visible}"/>
-        <ProgressBar fx:id="calibrationBar" visible="false" managed="${calibrationBar.visible}"
-                     accessibleText="Eye calibration progress"/>
-        <Label fx:id="calibrationMessage" styleClass="muted" visible="false" managed="${calibrationMessage.visible}" wrapText="true"/>
         <Button fx:id="summaryButton" text="Last summary" onAction="#showSummary" disable="true"/>
         <HeadPosePanel fx:id="posePanel"/>
         <DistractionPanel fx:id="distractionPanel"/>
@@ -126,6 +120,8 @@
     <HBox alignment="CENTER_LEFT" spacing="8">
         <Label text="Dashboard" styleClass="app-title"/>
         <Region HBox.hgrow="ALWAYS"/>
+        <Label fx:id="calibrationStatus" styleClass="muted"/>
+        <Button fx:id="calibrateButton" text="Calibrate…" onAction="#calibrate"/>
         <Button fx:id="stopButton" text="Stop" accessibleText="Stop Monitoring" onAction="#stopMonitoring"/>
         <Button fx:id="startButton" text="Start" accessibleText="Start Monitoring" onAction="#startMonitoring" styleClass="primary"/>
     </HBox>

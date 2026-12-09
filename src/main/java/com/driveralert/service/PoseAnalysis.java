@@ -37,6 +37,15 @@ final class PoseAnalysis {
     private long nonNeutral;
     private PoseAngles peak;
 
+    void useNeutral(PoseAngles neutral) {
+        var next = Optional.ofNullable(neutral);
+        if (!calibration.neutral().equals(next)) {
+            calibration = neutral == null ? PoseCalibrationResult.idle()
+                    : new PoseCalibrationResult(State.SUCCEEDED, 1, 0, next);
+            breakObservation();
+        }
+    }
+
     HeadPoseMetrics observe(Control control, HeadPoseEstimate measurement, boolean reliable,
                             long timestamp, long received, long maxGap) {
         if (applied != control) {

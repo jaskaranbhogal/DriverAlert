@@ -59,7 +59,8 @@ public final class ModernVisionProvider implements VisionProvider {
     }
 
     @Override public Provider provider() { return Provider.MODERN; }
-    @Override public String version() { return "YuNet 2023mar / Face Mesh V2 float16/1"; }
+    public static final String MODEL_VERSION = "YuNet 2023mar / Face Mesh V2 float16/1";
+    @Override public String version() { return MODEL_VERSION; }
     @Override public void reset() { track.reset(); }
 
     @Override public Reading observe(Mat frame, RectVector faces) {

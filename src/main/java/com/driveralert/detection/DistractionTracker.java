@@ -18,6 +18,7 @@ public final class DistractionTracker {
     private final Episode related = new Episode();
     private final Episode warning = new Episode();
     private long lastWarning;
+    private boolean neutralChanged;
     private long previous;
     private boolean observed;
     private boolean priorReliable;
@@ -43,6 +44,10 @@ public final class DistractionTracker {
     public record Input(Point2D iris, Double phoneConfidence, boolean objectAvailable, boolean objectFresh,
                         GazeTracker.Action calibration, VisionStatus vision) {}
 
+    public void useNeutral(Point2D neutral) {
+        neutralChanged |= gazeTracker.useNeutral(neutral);
+    }
+
     public DistractionReading observe(Input input, HeadPoseMetrics pose, long time, boolean reliable, long maxGap,
                                        DistractionSettings configured) {
         if (!observed) firstTime = time;
@@ -50,7 +55,8 @@ public final class DistractionTracker {
         boolean ordered = !observed || gap > 0;
         reliable &= ordered;
         boolean continuous = observed && priorReliable && reliable && gap <= maxGap;
-        boolean boundary = !settings.equals(configured) || input.calibration() != GazeTracker.Action.NONE;
+        boolean boundary = neutralChanged || !settings.equals(configured) || input.calibration() != GazeTracker.Action.NONE;
+        neutralChanged = false;
         boolean previouslyScored = latest.score() != null;
         if (!continuous || boundary) {
             segment++;

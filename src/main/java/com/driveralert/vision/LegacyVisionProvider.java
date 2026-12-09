@@ -25,7 +25,8 @@ public final class LegacyVisionProvider implements VisionProvider {
     }
 
     @Override public Provider provider() { return Provider.LEGACY; }
-    @Override public String version() { return "Haar alt2 / LBF 7523caa"; }
+    public static final String MODEL_VERSION = "Haar alt2 / LBF 7523caa";
+    @Override public String version() { return MODEL_VERSION; }
 
     @Override public void reset() { previouslyOneFace = false; }
 

@@ -16,6 +16,14 @@ public final class AtomicFiles {
     private AtomicFiles() {}
 
     public static void write(Path path, boolean replace, Writer writer) throws IOException {
+        write(path, replace, false, writer);
+    }
+
+    public static void replaceAtomically(Path path, Writer writer) throws IOException {
+        write(path, true, true, writer);
+    }
+
+    private static void write(Path path, boolean replace, boolean requireAtomic, Writer writer) throws IOException {
         Path target = path.toAbsolutePath().normalize();
         Path staged = Files.createTempFile(target.getParent(), ".driveralert-", ".tmp");
         try {
@@ -26,6 +34,7 @@ public final class AtomicFiles {
                 try {
                     Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
                 } catch (AtomicMoveNotSupportedException e) {
+                    if (requireAtomic) throw e;
                     Files.move(staged, target, StandardCopyOption.REPLACE_EXISTING);
                 }
             } else {

@@ -2,7 +2,8 @@ package com.driveralert.controller;
 
 import com.driveralert.assessment.AlertCoordinator;
 import com.driveralert.capture.InputSource;
-import com.driveralert.detection.CalibrationService;
+import com.driveralert.calibration.CalibrationProfile.Step;
+import com.driveralert.ui.CalibrationDialog;
 import com.driveralert.model.AssessmentSettings;
 import com.driveralert.model.DetectionProfile;
 import com.driveralert.model.FatigueAssessment;
@@ -36,6 +37,7 @@ import com.driveralert.ui.DistractionPanel;
 import com.driveralert.ui.VisionSettingsDialog;
 import com.driveralert.util.ImageConverter.Preview;
 import java.nio.file.Path;
+import java.util.EnumMap;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import javafx.animation.AnimationTimer;
@@ -151,18 +153,16 @@ public final class DashboardController implements AutoCloseable {
     @FXML private Button webcamButton;
     @FXML private Button videoButton;
     @FXML private Button calibrateButton;
-    @FXML private Button cancelCalibration;
+    @FXML private Label calibrationStatus;
     @FXML private Button summaryButton;
     @FXML private Button applyDetection;
     @FXML private Button resetDetection;
     @FXML private Label inputName;
     private final Label activeThresholds = text("", "muted");
-    @FXML private Label calibrationMessage;
     @FXML private Label sensitivityValue;
     @FXML private Label settingsMessage;
     @FXML private Label settingsState;
     private boolean loadingSettings;
-    @FXML private ProgressBar calibrationBar;
     @FXML private ChoiceBox<Mode> thresholdMode;
     @FXML private TextField manualClose;
     @FXML private TextField manualReopen;
@@ -186,11 +186,12 @@ public final class DashboardController implements AutoCloseable {
             new HBox(12, processingFps, landmarkCount), trackingDebug, trackingError);
     private final Label gazeDirection = text(UNAVAILABLE, "muted");
     private final Label poseDirection = text(UNAVAILABLE, "muted");
-    private final Button captureMouth = new Button("Start mouth calibration");
-    private final Button cancelMouth = new Button("Cancel");
+    private record CalibrationControls(Label status, Button capture, Button reset) {}
+    private final EnumMap<Step, CalibrationControls> calibrationControls = new EnumMap<>(Step.class);
+    private final Button resetCalibrations = new Button("Reset all calibrations");
+    private final Label calibrationStorage = text("", "muted");
     private final CheckBox autoMouth = new CheckBox("Use calibrated mouth thresholds");
-    private final ProgressBar mouthCalibrationBar = new ProgressBar();
-    private final Label mouthInstruction = text("", "muted");
+    private CalibrationDialog calibrationDialog;
 
     private final Label settingsProfile = text("", "muted");
     private final Label settingsClose = text(UNAVAILABLE, "metric-value");
@@ -198,7 +199,6 @@ public final class DashboardController implements AutoCloseable {
 
     private DetectionProfile displayedProfile;
     private FatigueSettings displayedFatigueSettings;
-    private DetectionProfile savedCalibration;
 
     private final MonitoringService monitoring = new MonitoringService(AppData.modelDirectory());
     private final AlertService alerts = new AlertService();
@@ -245,7 +245,7 @@ public final class DashboardController implements AutoCloseable {
         frameClip.widthProperty().bind(previewPane.widthProperty());
         frameClip.heightProperty().bind(previewPane.heightProperty());
         previewPane.setClip(frameClip);
-        calibrateButton.setTooltip(new Tooltip("Face the camera and keep your eyes naturally open for five seconds."));
+        Tooltip.install(calibrationStatus, new Tooltip("Start the webcam to calibrate eyes, mouth, head pose and gaze."));
         summaryButton.setTooltip(new Tooltip("Review the latest completed session. Save it from History."));
         inattentionLabel.setTooltip(new Tooltip("Confirmed inattention warnings in this session."));
         previewEmpty.visibleProperty().bind(preview.imageProperty().isNull());
@@ -258,12 +258,10 @@ public final class DashboardController implements AutoCloseable {
                 monitoring.setLandmarkOverlay(selected));
         mouthOverlay.selectedProperty().addListener((observable, previous, selected) ->
                 monitoring.setMouthOverlay(selected));
-        posePanel.connect(monitoring);
         poseOverlay.attach(preview);
         poseChartLegend.getChildren().add(HeadPosePanel.legend("Pitch", "Yaw", "Roll"));
         poseChartLegend.managedProperty().bind(poseChartLegend.visibleProperty());
         singleTraceLegend.managedProperty().bind(singleTraceLegend.visibleProperty());
-        distractionPanel.connect(monitoring);
         chartSeries.getItems().setAll(EAR, MAR, CLOSURE, POSE, SCORE, DISTRACTION, PHONE);
         chartSeries.setValue(EAR);
         chartSeries.valueProperty().addListener((observable, previous, selected) -> chartUpdatedAt = null);
@@ -313,13 +311,9 @@ public final class DashboardController implements AutoCloseable {
         });
         autoMouth.setSelected(true);
         autoMouth.setOnAction(event -> monitoring.useAutomaticMouth(autoMouth.isSelected()));
-        captureMouth.setOnAction(event -> monitoring.advanceMouthCalibration());
-        cancelMouth.setOnAction(event -> monitoring.cancelMouthCalibration());
-        cancelMouth.managedProperty().bind(cancelMouth.visibleProperty());
-        mouthCalibrationBar.setAccessibleText("Mouth sample capture progress");
-        mouthCalibrationBar.managedProperty().bind(mouthCalibrationBar.visibleProperty());
-        mouthInstruction.setWrapText(true);
-        mouthInstruction.managedProperty().bind(mouthInstruction.visibleProperty());
+        resetCalibrations.setOnAction(event -> monitoring.resetAllCalibrations());
+        calibrationStorage.setWrapText(true);
+        calibrationStorage.managedProperty().bind(calibrationStorage.textProperty().isNotEmpty());
         refresh();
         timer.start();
     }
@@ -376,14 +370,11 @@ public final class DashboardController implements AutoCloseable {
         var input = card("Camera and video", copy(inputName),
                 new FlowPane(7, 6, linkedButton(webcamButton), linkedButton(videoButton)), cameraPreferences,
                 new FlowPane(7, 7, visionSettingsButton, diagnosticMode), copy(activeVisionProvider));
-        var calibration = card("Calibration",
-                text("Eyes", "section-title"), settingsProfile,
+        var calibration = card("Calibration", copy(calibrationStatus), linkedButton(calibrateButton),
+                calibrationRow(Step.EYES), settingsProfile,
                 metrics(metric("Close threshold", settingsClose), metric("Reopen threshold", settingsReopen)),
-                new FlowPane(7, 6, calibrateButton, cancelCalibration), calibrationBar, calibrationMessage,
-                text("Mouth", "section-title"), autoMouth, new FlowPane(7, 6, captureMouth, cancelMouth),
-                mouthCalibrationBar, mouthInstruction,
-                text("Head pose", "section-title"), posePanel.calibrationControls(),
-                text("Gaze", "section-title"), distractionPanel.calibrationControls());
+                calibrationRow(Step.MOUTH), autoMouth, calibrationRow(Step.POSE), calibrationRow(Step.GAZE),
+                resetCalibrations, calibrationStorage);
         settingsPanel.getChildren().addFirst(activeThresholds);
         activeThresholds.setId("activeThresholds");
         var advanced = new TitledPane("Advanced detection", settingsPanel);
@@ -479,24 +470,43 @@ public final class DashboardController implements AutoCloseable {
         refresh();
     }
 
-    @FXML
-    private void calibrate() {
-        monitoring.calibrate();
-        refresh();
+    private VBox calibrationRow(Step step) {
+        var status = text("", "muted");
+        var capture = new Button("Calibrate");
+        var reset = new Button("Reset");
+        capture.setAccessibleText("Calibrate " + step.label());
+        reset.setAccessibleText("Reset " + step.label());
+        capture.setOnAction(event -> openCalibration(step));
+        reset.setOnAction(event -> monitoring.resetCalibration(step));
+        calibrationControls.put(step, new CalibrationControls(status, capture, reset));
+        return new VBox(6, text(step.label(), "section-title"), new FlowPane(7, 6, capture, reset, status));
     }
 
     @FXML
-    private void cancelCalibration() {
-        monitoring.cancelCalibration();
+    private void calibrate() {
+        openCalibration(null);
+    }
+
+    private void openCalibration(Step step) {
+        if (!monitoring.startCalibration(step)) return;
         refresh();
+        calibrationDialog = new CalibrationDialog(workspaceWindow(), preview, monitoring, step);
+        calibrationDialog.setOnHidden(event -> calibrationDialog = null);
+        calibrationDialog.show();
     }
 
     @FXML
     private void applyDetectionSettings() {
         try {
             var mode = thresholdMode.getValue();
-            var profile = mode == Mode.CALIBRATED && savedCalibration != null
-                    ? savedCalibration : monitoring.latest().profile();
+            var profile = monitoring.latest().profile();
+            if (mode == Mode.CALIBRATED) {
+                var saved = monitoring.compatibleCalibration();
+                if (saved == null || saved.eyes() == null) {
+                    throw new IllegalArgumentException("Calibrate eyes for this vision provider first.");
+                }
+                profile = profile.calibrated(saved.eyes().baseline());
+            }
             boolean manual = mode == Mode.MANUAL;
             var fatigue = new FatigueSettings(number(mouthOpenThreshold), number(mouthCloseThreshold),
                     Long.parseLong(yawnDuration.getText().trim()), secondsInMillis(rollingWindow),
@@ -522,8 +532,7 @@ public final class DashboardController implements AutoCloseable {
     @FXML
     private void resetDetectionSettings() {
         var defaults = DetectionProfile.defaults();
-        savedCalibration = null;
-        monitoring.resetMouthProfiles();
+        monitoring.resetDetectionCalibrations();
         monitoring.configure(defaults, FatigueSettings.defaults());
         displayedProfile = null;
         displayedFatigueSettings = null;
@@ -647,7 +656,7 @@ public final class DashboardController implements AutoCloseable {
                 clearCharts();
             }
             renderSnapshot(snapshot, detection, pose, stale, detectionStale);
-            posePanel.update(pose, running, snapshot.source().isVideo());
+            posePanel.update(pose, running);
             assessmentPanel.update(currentAssessment);
             renderScore(displayedStatus);
             var vision = snapshot.visionAt(now);
@@ -671,7 +680,7 @@ public final class DashboardController implements AutoCloseable {
                         thresholds.mouthCloseThreshold(), thresholds.mouthOpenThreshold(),
                         thresholds.wideMouthThreshold(), thresholds.minimumYawnMillis(), features.rejection()).strip());
             }
-            distractionPanel.show(vision, currentDistraction, running, snapshot.source().isVideo());
+            distractionPanel.show(vision, currentDistraction, running);
             gazeDirection.setText(switch (currentDistraction.gaze().direction()) {
                 case UNAVAILABLE -> "Unavailable";
                 case FORWARD -> "Forward";
@@ -691,22 +700,8 @@ public final class DashboardController implements AutoCloseable {
             renderedDetectionStale = detectionStale;
         }
 
-        var mouthCalibration = monitoring.mouthCalibrationStatus();
-        captureMouth.setText(mouthCalibration.active() ? "Capture sample" : "Start mouth calibration");
-        captureMouth.setDisable(!running || snapshot.source().isVideo() || mouthCalibration.capturing()
-                || snapshot.calibration().state() == CalibrationService.State.COLLECTING);
-        autoMouth.setSelected(mouthCalibration.automatic());
-        autoMouth.setDisable(snapshot.source().isVideo() || mouthCalibration.active());
-        cancelMouth.setVisible(running && mouthCalibration.active());
-        String mouthMessage = mouthCalibration.message();
-        if (running && !snapshot.source().isVideo() && mouthMessage.isEmpty()) {
-            mouthMessage = mouthCalibration.automatic() && mouthCalibration.calibrated()
-                    ? "Using calibrated thresholds for the active provider." : "Using manual thresholds for the active provider.";
-        }
-        mouthInstruction.setText(mouthMessage);
-        mouthInstruction.setVisible(running && !mouthMessage.isEmpty());
-        mouthCalibrationBar.setProgress(mouthCalibration.progress());
-        mouthCalibrationBar.setVisible(running && mouthCalibration.capturing());
+        renderCalibration(snapshot);
+        if (calibrationDialog != null) calibrationDialog.refresh();
 
         long seconds = readings.seconds(snapshot.state(), now);
         if (seconds != displayedSeconds) {
@@ -969,19 +964,8 @@ public final class DashboardController implements AutoCloseable {
 
     private void renderInputControls(Snapshot snapshot, boolean running, boolean video) {
         boolean busy = running || snapshot.state() == State.STARTING || snapshot.state() == State.STOPPING;
-        boolean collecting = snapshot.calibration().state() == CalibrationService.State.COLLECTING;
         webcamButton.setDisable(busy || !video);
         videoButton.setDisable(busy);
-        calibrateButton.setDisable(!running || video || collecting || monitoring.mouthCalibrationStatus().active());
-        calibrateButton.setText(switch (snapshot.calibration().state()) {
-            case SUCCEEDED -> "Recalibrate";
-            case FAILED, CANCELED -> "Retry calibration";
-            default -> snapshot.profile().mode() == Mode.CALIBRATED ? "Recalibrate" : "Calibrate";
-        });
-        cancelCalibration.setVisible(collecting);
-        boolean mouthCalibrating = monitoring.mouthCalibrationStatus().active();
-        applyDetection.setDisable(collecting || mouthCalibrating || snapshot.state() == State.STOPPING);
-        resetDetection.setDisable(collecting || mouthCalibrating || snapshot.state() == State.STOPPING);
         String startText = video ? (snapshot.state() == State.COMPLETED ? "Replay" : "Play video") : "Start";
         startButton.setText(startText);
         startButton.setAccessibleText(video ? startText : "Start Monitoring");
@@ -990,9 +974,6 @@ public final class DashboardController implements AutoCloseable {
         var profile = snapshot.profile();
         if (!profile.equals(displayedProfile)) {
             displayedProfile = profile;
-            if (profile.mode() == Mode.CALIBRATED) {
-                savedCalibration = profile;
-            }
             loadDetectionSettings(profile);
         }
         var fatigueSettings = monitoring.manualFatigueSettings();
@@ -1009,13 +990,37 @@ public final class DashboardController implements AutoCloseable {
         activeThresholds.setText(String.format(Locale.ROOT, "Active EAR · %s · Close %.3f · Reopen %.3f%s",
                 modeLabel(profile.mode()), settings.closureThreshold(), settings.reopeningThreshold(), baseline));
 
-        var progress = snapshot.calibration();
-        calibrationBar.setProgress(progress.fraction());
-        calibrationBar.setVisible(collecting);
-        calibrationMessage.setText(collecting || progress.state() == CalibrationService.State.SUCCEEDED
-                || progress.state() == CalibrationService.State.FAILED
-                ? progress.message() + "  " + progress.samples() + " samples" : progress.message());
-        calibrationMessage.setVisible(!progress.message().isEmpty());
+    }
+
+    private void renderCalibration(Snapshot snapshot) {
+        var profile = monitoring.compatibleCalibration();
+        var status = monitoring.calibrationStatus();
+        boolean active = status != null && status.active();
+        boolean enableCapture = monitoring.canCalibrate() && !active;
+        boolean stopping = snapshot.state() == State.STOPPING;
+        calibrateButton.setDisable(!enableCapture);
+        applyDetection.setDisable(active || stopping);
+        resetDetection.setDisable(active || stopping);
+        autoMouth.setSelected(monitoring.automaticMouth());
+        autoMouth.setDisable(active || snapshot.source().isVideo());
+        resetCalibrations.setDisable(active || stopping || !monitoring.hasStoredCalibrations());
+        calibrationStorage.setText(monitoring.calibrationStorageMessage());
+        boolean gazeSupported = monitoring.supportsGazeCalibration();
+        int count = 0;
+        for (Step step : Step.values()) {
+            boolean saved = profile != null && profile.has(step);
+            var controls = calibrationControls.get(step);
+            boolean gazeUnavailable = step == Step.GAZE && !gazeSupported;
+            if (controls != null) {
+                controls.capture().setText(saved ? "Recalibrate" : "Calibrate");
+                controls.capture().setDisable(!enableCapture || gazeUnavailable);
+                controls.reset().setDisable(active || stopping || !saved);
+                controls.status().setText(saved ? "Saved" : gazeUnavailable ? "Requires Face Mesh" : "Not calibrated");
+            }
+            if (saved) count++;
+        }
+        calibrationStatus.setText(active ? "Calibrating…" : snapshot.source().isVideo() ? "Webcam calibration only"
+                : count == 0 ? "No calibration" : count + "/" + (gazeSupported ? 4 : 3) + " calibrated");
     }
 
     private void renderPreview(Preview frame) {
@@ -1067,6 +1072,7 @@ public final class DashboardController implements AutoCloseable {
     @Override
     public void close() {
         timer.stop();
+        if (calibrationDialog != null) calibrationDialog.close();
         alerts.close();
         monitoring.close();
     }
