@@ -1,6 +1,11 @@
 package com.driveralert.service;
 
 import com.driveralert.analytics.SessionRecord;
+import com.driveralert.calibration.CalibrationProfile;
+import com.driveralert.calibration.CalibrationProfile.Step;
+import com.driveralert.calibration.CalibrationWizard;
+import com.driveralert.storage.AppData;
+import com.driveralert.storage.CalibrationStore;
 import com.driveralert.capture.FrameSource;
 import com.driveralert.capture.InputSource;
 import com.driveralert.capture.VideoFileSource;
@@ -51,7 +56,9 @@ import com.driveralert.vision.LandmarkDetector;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -187,6 +194,15 @@ public final class MonitoringService implements AutoCloseable {
     private Control control;
     private InputSource source = InputSource.webcam();
     private ObservationPipeline pipeline;
+    private long sessionStarted;
+    private Control appliedControl;
+    private CalibrationWizard calibrationWizard;
+    private CalibrationStore calibrationStore;
+    private ExecutorService calibrationWriter;
+    private volatile String calibrationStorageMessage = "";
+    private final Map<VisionSettings.Provider, CalibrationProfile> calibrations =
+            new EnumMap<>(VisionSettings.Provider.class);
+    private boolean automaticEyes = true;
     private AssessmentSettings assessmentSettings = AssessmentSettings.defaults();
     private long assessmentRevision;
     private PoseAnalysis.Control poseControl = new PoseAnalysis.Control(HeadPoseSettings.defaults(), PoseAnalysis.Action.APPLY);
@@ -199,21 +215,14 @@ public final class MonitoringService implements AutoCloseable {
         worker.setDaemon(true);
         return worker;
     });
-    public record MouthCalibrationStatus(String message, boolean active, boolean capturing,
-                                         double progress, boolean calibrated, boolean automatic) {}
-
-    private final java.util.EnumMap<VisionSettings.Provider, MouthCalibration.Thresholds> mouthProfiles =
-            new java.util.EnumMap<>(VisionSettings.Provider.class);
-    private final java.util.EnumMap<VisionSettings.Provider, MouthCalibration.Thresholds> manualMouthProfiles =
-            new java.util.EnumMap<>(VisionSettings.Provider.class);
-    private MouthCalibration mouthCalibration;
+    private final Map<VisionSettings.Provider, MouthCalibration.Thresholds> manualMouthProfiles =
+            new EnumMap<>(VisionSettings.Provider.class);
     private boolean automaticMouth = true;
     private boolean resetMouth;
-    private String mouthCalibrationMessage = "";
+    private boolean calibrationBoundary;
 
     private VisionSettings visionSettings = VisionSettings.defaults();
     private DistractionSettings distractionSettings = DistractionSettings.defaults();
-    private GazeTracker.Action gazeAction = GazeTracker.Action.NONE;
     private final Path modelDirectory;
     private final Session session;
     private final Consumer<FramePerformance> performance;
@@ -241,7 +250,23 @@ public final class MonitoringService implements AutoCloseable {
     private CompletableFuture<Void> idle = CompletableFuture.completedFuture(null);
 
     public MonitoringService(Path modelDirectory) {
+        this(modelDirectory, AppData.directory());
+    }
+
+    public MonitoringService(Path modelDirectory, Path dataDirectory) {
         this(modelDirectory, MonitoringSettings.defaults());
+        enableCalibrationStorage(dataDirectory);
+    }
+
+    private void enableCalibrationStorage(Path dataDirectory) {
+        calibrationStore = new CalibrationStore(dataDirectory);
+        calibrationWriter = Executors.newSingleThreadExecutor(Thread.ofPlatform().name("driveralert-calibration-save").factory());
+        try {
+            calibrations.putAll(calibrationStore.load());
+        } catch (IOException e) {
+            calibrationStorageMessage = "Saved calibrations could not be loaded.";
+            LOG.log(System.Logger.Level.WARNING, calibrationStorageMessage, e);
+        }
     }
 
     public MonitoringService(Path modelDirectory, MonitoringSettings settings) {
@@ -267,21 +292,25 @@ public final class MonitoringService implements AutoCloseable {
         this.session = Objects.requireNonNull(session);
     }
 
+    MonitoringService(Session session, Path dataDirectory) {
+        this(session);
+        enableCalibrationStorage(dataDirectory);
+    }
+
     public synchronized boolean start() {
         if (closed || active) {
             return false;
         }
         active = true;
-        gazeAction = GazeTracker.Action.NONE;
-        mouthCalibration = null;
-        mouthCalibrationMessage = "";
+        calibrationWizard = null;
+        appliedControl = null;
         resetMouth = false;
+        calibrationBoundary = false;
         idle = new CompletableFuture<>();
         stopRequested = false;
         control = new Control(control.profile(), control.fatigue(), Action.APPLY);
-        long started = System.nanoTime();
-        pipeline = new ObservationPipeline(source.type(), started, new SessionRecord.Configuration(
-                control.profile(), effectiveMouthSettings(mouthSettingsProvider()), poseControl.settings(), assessmentSettings, null));
+        sessionStarted = System.nanoTime();
+        pipeline = newPipeline(control.profile(), effectiveMouthSettings(mouthSettingsProvider(), null), null);
         poseControl = new PoseAnalysis.Control(poseControl.settings(), PoseAnalysis.Action.APPLY);
         latest.set(lifecycleSnapshot(State.STARTING, ""));
         executor.execute(this::runSession);
@@ -291,6 +320,7 @@ public final class MonitoringService implements AutoCloseable {
     public synchronized void stop() {
         if (active && !stopRequested) {
             stopRequested = true;
+            cancelCalibration();
             stopTime = System.nanoTime();
             latest.set(lifecycleSnapshot(State.STOPPING, ""));
             if (worker != null) {
@@ -306,7 +336,6 @@ public final class MonitoringService implements AutoCloseable {
             return false;
         }
         source = selected;
-        mouthCalibrationMessage = "";
         latest.set(lifecycleSnapshot(State.IDLE, ""));
         return true;
     }
@@ -319,44 +348,166 @@ public final class MonitoringService implements AutoCloseable {
         if (closed || stopRequested && active) {
             return;
         }
-        changeControl(new Control(Objects.requireNonNull(profile), Objects.requireNonNull(fatigue), Action.APPLY), Progress.idle(),
-                DriverStatus.TRACKING_LOST);
+        Objects.requireNonNull(profile);
+        automaticEyes = profile.mode() == DetectionProfile.Mode.CALIBRATED;
+        // Offline evaluation supplies its own explicit threshold configuration.
+        if (automaticEyes && !(source.isVideo() && calibrationStore == null)) {
+            profile = profile.edited(DetectionProfile.Mode.DEFAULT, 0, 0, profile.sensitivityPercent(),
+                    profile.base().cautionMillis(), profile.base().warningMillis());
+        }
+        changeControl(new Control(profile, Objects.requireNonNull(fatigue), Action.APPLY));
     }
 
     public synchronized boolean calibrate() {
+        return startCalibration(Step.EYES);
+    }
+
+    public synchronized boolean startCalibration(Step step) {
         var snapshot = latest.get();
-        if (closed || stopRequested || source.isVideo() || snapshot.state() != State.RUNNING
-                || mouthCalibration != null || snapshot.calibration().state() == CalibrationService.State.COLLECTING) {
-            return false;
-        }
-        changeControl(new Control(control.profile(), control.fatigue(), Action.CALIBRATE), Progress.collecting(),
-                DriverStatus.CALIBRATING);
+        if (!canCalibrate() || calibrationActive()) return false;
+        calibrationWizard = new CalibrationWizard(snapshot.vision().active(), step);
+        assessmentRevision++;
+        var previous = snapshot.detection();
+        var detection = new MonitoringResult(DriverStatus.CALIBRATING,
+                EyeMetrics.unavailable(previous.eyeMetrics().timestampNanos()), 0, previous.blinkCount(),
+                previous.warningCount(), snapshot.fps(), previous.settings(),
+                previous.fatigue().withoutObservation(previous.fatigue().settings()));
+        latest.set(new Snapshot(State.RUNNING, snapshot.tracking(), snapshot.landmarks(), snapshot.fps(),
+                snapshot.error(), snapshot.preview(), snapshot.timestampNanos(), detection, source, snapshot.profile(),
+                Progress.idle(), snapshot.pose().withoutObservation(poseControl.settings(), snapshot.pose().calibration()),
+                pausedAssessment(snapshot, true), snapshot.vision(), snapshot.distraction().stale()));
         return true;
     }
 
-    public synchronized void cancelCalibration() {
-        if (latest.get().calibration().state() == CalibrationService.State.COLLECTING) {
-            changeControl(new Control(control.profile(), control.fatigue(), Action.CANCEL), Progress.canceled(), DriverStatus.TRACKING_LOST);
+    public synchronized boolean canCalibrate() {
+        var snapshot = latest.get();
+        return !closed && !stopRequested && !source.isVideo() && snapshot.state() == State.RUNNING
+                && snapshot.vision().active() != null;
+    }
+
+    public synchronized CalibrationWizard.Status calibrationStatus() {
+        return calibrationWizard == null ? null : calibrationWizard.status();
+    }
+
+    private boolean calibrationActive() {
+        return calibrationWizard != null && calibrationWizard.active();
+    }
+
+    public synchronized void captureCalibration() {
+        if (calibrationActive()) calibrationWizard.capture();
+    }
+
+    public synchronized void nextCalibration() {
+        if (calibrationActive()) {
+            calibrationWizard.next();
+            calibrationBoundary = !calibrationActive() && !pipeline.paused();
         }
     }
 
-    private void changeControl(Control next, Progress calibration, DriverStatus status) {
+    public synchronized void skipCalibration() {
+        if (calibrationActive()) {
+            calibrationWizard.skip();
+            calibrationBoundary = !calibrationActive() && !pipeline.paused();
+        }
+    }
+
+    public synchronized void cancelCalibration() {
+        if (calibrationActive()) {
+            calibrationWizard.cancel();
+            // Also break episodes when a wizard opens and closes between two frames.
+            calibrationBoundary = !pipeline.paused();
+        }
+    }
+
+    public synchronized CalibrationProfile compatibleCalibration() {
+        var vision = latest.get().vision();
+        if (vision.active() != null) return matchingCalibration(vision.active(), vision.version());
+        var provider = mouthSettingsProvider();
+        return matchingCalibration(provider, provider == VisionSettings.Provider.MODERN
+                ? ModernVisionProvider.MODEL_VERSION : LegacyVisionProvider.MODEL_VERSION);
+    }
+
+    public synchronized boolean supportsGazeCalibration() {
+        return mouthSettingsProvider() == VisionSettings.Provider.MODERN;
+    }
+
+    public synchronized boolean hasStoredCalibrations() {
+        return !calibrationStorageMessage.isEmpty() || calibrations.values().stream().anyMatch(profile ->
+                profile.eyes() != null || profile.mouth() != null || profile.pose() != null || profile.gaze() != null);
+    }
+
+    private CalibrationProfile matchingCalibration(VisionSettings.Provider provider, String modelVersion) {
+        var stored = calibrations.get(provider);
+        return stored != null && stored.modelVersion().equals(modelVersion) ? stored : null;
+    }
+
+    public synchronized void resetCalibration(Step step) {
+        if (closed || calibrationActive() || stopRequested && active) return;
+        var profile = compatibleCalibration();
+        if (profile == null || !profile.has(step)) return;
+        var updated = switch (step) {
+            case EYES -> profile.withEyes(null);
+            case MOUTH -> profile.withMouth(null);
+            case POSE -> profile.withPose(null);
+            case GAZE -> profile.withGaze(null);
+        };
+        saveReset(updated);
+    }
+
+    private void saveReset(CalibrationProfile updated) {
+        if (updated.eyes() == null && updated.mouth() == null && updated.pose() == null && updated.gaze() == null) {
+            calibrations.remove(updated.provider());
+        } else {
+            calibrations.put(updated.provider(), updated);
+        }
+        assessmentRevision++;
+        persistCalibrations();
+    }
+
+    public synchronized void resetAllCalibrations() {
+        if (closed || calibrationActive() || stopRequested && active || !hasStoredCalibrations()) return;
+        calibrations.clear();
+        assessmentRevision++;
+        persistCalibrations();
+    }
+
+    public String calibrationStorageMessage() { return calibrationStorageMessage; }
+
+    private void persistCalibrations() {
+        if (calibrationWriter == null) return;
+        var profiles = Map.copyOf(calibrations);
+        calibrationWriter.execute(() -> {
+            try {
+                calibrationStore.save(profiles);
+                calibrationStorageMessage = "";
+            } catch (IOException e) {
+                calibrationStorageMessage = "Calibration changes could not be saved.";
+                LOG.log(System.Logger.Level.WARNING, calibrationStorageMessage, e);
+            }
+        });
+    }
+
+    private void changeControl(Control next) {
         assessmentRevision++;
         control = next;
         var before = latest.get();
         if (before.state() == State.RUNNING) {
             var previous = before.detection();
-            var fatigue = previous.fatigue().withoutObservation(next.fatigue());
-            boolean onlyFatigue = next.action() == Action.APPLY && next.profile().equals(before.profile())
-                    && !next.fatigue().equals(previous.fatigue().settings())
-                    && before.calibration().state() != CalibrationService.State.COLLECTING;
+            var profile = source.isVideo() ? null : compatibleCalibration();
+            var effective = effectiveEyeProfile(profile);
+            var mouth = effectiveMouthSettings(before.vision().active(), profile);
+            var fatigue = previous.fatigue().withoutObservation(mouth);
+            boolean calibrating = calibrationActive();
+            boolean onlyFatigue = next.action() == Action.APPLY && effective.equals(before.profile())
+                    && !mouth.equals(previous.fatigue().settings()) && !calibrating;
             var detection = onlyFatigue ? previous.withFatigue(fatigue)
-                    : new MonitoringResult(status, EyeMetrics.unavailable(previous.eyeMetrics().timestampNanos()),
+                    : new MonitoringResult(calibrating ? DriverStatus.CALIBRATING : DriverStatus.TRACKING_LOST,
+                            EyeMetrics.unavailable(previous.eyeMetrics().timestampNanos()),
                             0, previous.blinkCount(), previous.warningCount(), before.fps(),
-                            next.profile().effective(), fatigue);
+                            effective.effective(), fatigue);
             latest.set(new Snapshot(before.state(), before.tracking(), before.landmarks(), before.fps(),
-                    before.error(), before.preview(), before.timestampNanos(), detection, source, next.profile(),
-                    calibration, before.pose(), pausedAssessment(before, status == DriverStatus.CALIBRATING),
+                    before.error(), before.preview(), before.timestampNanos(), detection, source, effective,
+                    Progress.idle(), before.pose(), pausedAssessment(before, calibrating),
                     before.vision(), before.distraction()));
         } else {
             latest.set(lifecycleSnapshot(before.state(), before.error()));
@@ -365,59 +516,27 @@ public final class MonitoringService implements AutoCloseable {
 
     public synchronized void configurePose(HeadPoseSettings settings) {
         if (!closed && !(stopRequested && active) && !settings.equals(poseControl.settings())) {
-            var before = latest.get().pose().calibration();
-            var progress = before.state() == PoseCalibrationResult.State.COLLECTING
-                    ? new PoseCalibrationResult(PoseCalibrationResult.State.CANCELED, before.fraction(),
-                            before.samples(), before.neutral())
-                    : before;
-            var action = before.state() == PoseCalibrationResult.State.COLLECTING
-                    ? PoseAnalysis.Action.CANCEL : PoseAnalysis.Action.APPLY;
-            changePoseControl(settings, action, progress);
-        }
-    }
-
-    public synchronized boolean calibratePose() {
-        var snapshot = latest.get();
-        if (closed || stopRequested || source.isVideo() || snapshot.state() != State.RUNNING
-                || snapshot.pose().calibration().state() == PoseCalibrationResult.State.COLLECTING) {
-            return false;
-        }
-        changePoseControl(poseControl.settings(), PoseAnalysis.Action.CALIBRATE,
-                PoseCalibrationResult.collecting(snapshot.pose().calibration().neutral()));
-        return true;
-    }
-
-    public synchronized void cancelPoseCalibration() {
-        var progress = latest.get().pose().calibration();
-        if (progress.state() == PoseCalibrationResult.State.COLLECTING) {
-            changePoseControl(poseControl.settings(), PoseAnalysis.Action.CANCEL,
-                    new PoseCalibrationResult(PoseCalibrationResult.State.CANCELED, progress.fraction(),
-                            progress.samples(), progress.neutral()));
-        }
-    }
-
-    public synchronized void resetPoseNeutral() {
-        if (!closed && !(stopRequested && active)) {
-            changePoseControl(poseControl.settings(), PoseAnalysis.Action.RESET, PoseCalibrationResult.idle());
+            cancelCalibration();
+            changePoseControl(settings);
         }
     }
 
     public synchronized void resetPose() {
         if (!closed && !(stopRequested && active)) {
-            changePoseControl(HeadPoseSettings.defaults(), PoseAnalysis.Action.RESET, PoseCalibrationResult.idle());
+            resetCalibration(Step.POSE);
+            configurePose(HeadPoseSettings.defaults());
         }
     }
 
-    private void changePoseControl(HeadPoseSettings settings, PoseAnalysis.Action action, PoseCalibrationResult progress) {
+    private void changePoseControl(HeadPoseSettings settings) {
         var before = latest.get();
-        boolean affectsAssessment = action != PoseAnalysis.Action.APPLY
-                || !poseControl.settings().withAxes(settings.showAxes()).equals(settings);
+        boolean affectsAssessment = !poseControl.settings().withAxes(settings.showAxes()).equals(settings);
         if (affectsAssessment) assessmentRevision++;
-        poseControl = new PoseAnalysis.Control(settings, action);
+        poseControl = new PoseAnalysis.Control(settings, PoseAnalysis.Action.APPLY);
         latest.set(new Snapshot(before.state(), before.tracking(), before.landmarks(), before.fps(), before.error(),
                 before.preview(), before.timestampNanos(), before.detection(), source, before.profile(),
-                before.calibration(), before.pose().withoutObservation(settings, progress),
-                affectsAssessment ? pausedAssessment(before, progress.state() == PoseCalibrationResult.State.COLLECTING)
+                before.calibration(), before.pose().withoutObservation(settings, before.pose().calibration()),
+                affectsAssessment ? pausedAssessment(before, calibrationActive())
                         : before.assessment(), before.vision(), before.distraction().stale()));
     }
 
@@ -475,11 +594,13 @@ public final class MonitoringService implements AutoCloseable {
                 defaults.wideMouthThreshold()));
     }
 
-    public synchronized void resetMouthProfiles() {
+    public synchronized void resetDetectionCalibrations() {
         manualMouthProfiles.clear();
-        mouthProfiles.clear();
         automaticMouth = true;
-        cancelMouthCalibration();
+        var profile = compatibleCalibration();
+        if (!closed && !calibrationActive() && profile != null && (profile.eyes() != null || profile.mouth() != null)) {
+            saveReset(profile.withEyes(null).withMouth(null));
+        }
     }
 
     private VisionSettings.Provider mouthSettingsProvider() {
@@ -489,35 +610,7 @@ public final class MonitoringService implements AutoCloseable {
         return latest.get().vision().modernInstalled() ? VisionSettings.Provider.MODERN : VisionSettings.Provider.LEGACY;
     }
 
-    public synchronized MouthCalibrationStatus mouthCalibrationStatus() {
-        var provider = latest.get().vision().active();
-        boolean calibrated = provider != null && mouthProfiles.containsKey(provider);
-        if (mouthCalibration == null) {
-            return new MouthCalibrationStatus(mouthCalibrationMessage, false, false, 0, calibrated, automaticMouth);
-        }
-        return new MouthCalibrationStatus(mouthCalibration.stage().instruction(), true, mouthCalibration.collecting(),
-                mouthCalibration.progress(), calibrated, automaticMouth);
-    }
-
-    public synchronized void advanceMouthCalibration() {
-        if (closed || stopRequested || source.isVideo() || latest.get().state() != State.RUNNING
-                || latest.get().calibration().state() == CalibrationService.State.COLLECTING) return;
-        if (mouthCalibration == null) {
-            mouthCalibration = new MouthCalibration();
-            mouthCalibrationMessage = "";
-            resetMouth = true;
-            assessmentRevision++;
-        } else {
-            mouthCalibration.capture();
-        }
-    }
-
-    public synchronized void cancelMouthCalibration() {
-        mouthCalibration = null;
-        mouthCalibrationMessage = "";
-        resetMouth = true;
-        assessmentRevision++;
-    }
+    public synchronized boolean automaticMouth() { return automaticMouth; }
 
     public synchronized void useAutomaticMouth(boolean automatic) {
         if (automaticMouth != automatic) {
@@ -527,22 +620,25 @@ public final class MonitoringService implements AutoCloseable {
         }
     }
 
-    private FatigueSettings effectiveMouthSettings(VisionSettings.Provider provider) {
-        var profile = automaticMouth && !source.isVideo() ? mouthProfiles.get(provider) : null;
-        return applyMouthThresholds(profile == null ? manualMouthProfiles.get(provider) : profile);
+    private DetectionProfile effectiveEyeProfile(CalibrationProfile profile) {
+        var eye = automaticEyes && profile != null ? profile.eyes() : null;
+        return eye == null ? control.profile() : control.profile().calibrated(eye.baseline());
+    }
+
+    private FatigueSettings effectiveMouthSettings(VisionSettings.Provider provider, CalibrationProfile profile) {
+        var mouth = automaticMouth && profile != null ? profile.mouth() : null;
+        return applyMouthThresholds(mouth == null ? manualMouthProfiles.get(provider) : mouth.thresholds());
+    }
+
+    private ObservationPipeline newPipeline(DetectionProfile eyes, FatigueSettings mouth, CalibrationProfile selected) {
+        return new ObservationPipeline(source.type(), sessionStarted, new SessionRecord.Configuration(
+                eyes, mouth, poseControl.settings(), assessmentSettings,
+                selected == null || selected.pose() == null ? null : selected.pose().neutral()));
     }
 
     private FatigueSettings applyMouthThresholds(MouthCalibration.Thresholds profile) {
         return profile == null ? control.fatigue()
                 : control.fatigue().withMouthThresholds(profile.close(), profile.open(), profile.wide());
-    }
-
-    public synchronized boolean calibrateGaze(GazeTracker.Action action) {
-        var frame = latest.get();
-        if (closed || stopRequested || source.isVideo() || frame.state() != State.RUNNING
-                || frame.vision().active() != VisionSettings.Provider.MODERN) return false;
-        gazeAction = Objects.requireNonNull(action);
-        return true;
     }
 
     public SessionSummary completedSummary() {
@@ -585,53 +681,64 @@ public final class MonitoringService implements AutoCloseable {
         }
     }
 
-    private synchronized long publishFrame(EyeMetrics eyes, double mar, HeadPoseEstimate estimate, String tracking,
+    synchronized long publishFrame(EyeMetrics eyes, double mar, HeadPoseEstimate estimate, String tracking,
                                            int landmarks, double fps, String error, ImageConverter.Preview pixels,
                                            FrameSource.FrameTime timing, long published, VisionStatus vision,
                                            PhoneSampling.Sample phone, Point2D iris, boolean subjectChanged) {
-        if (stopRequested) {
+        if (!active || stopRequested) {
             return 0;
         }
-        var input = new DistractionTracker.Input(iris, phone.confidence(), phone.available(), phone.fresh(), gazeAction, vision);
-        gazeAction = GazeTracker.Action.NONE;
-        boolean calibrating = mouthCalibration != null;
+        var input = new DistractionTracker.Input(iris, phone.confidence(), phone.available(), phone.fresh(),
+                GazeTracker.Action.NONE, vision);
+        var profile = source.isVideo() ? null : matchingCalibration(vision.active(), vision.version());
+        if (!source.isVideo() && profile == null) {
+            profile = new CalibrationProfile(vision.active(), vision.version(), null, null, null, null);
+        }
+        boolean calibrating = calibrationActive();
+        Step accepted = null;
+        Progress eyeProgress = null;
         if (calibrating) {
-            if (subjectChanged) {
-                cancelMouthCalibration();
-                mouthCalibrationMessage = "Tracking changed. Restart mouth calibration.";
-            } else {
-                var features = vision.features();
-                double raw = features.mouthConfidence() >= .70 || vision.active() == VisionSettings.Provider.LEGACY
-                        ? features.rawMouth() : Double.NaN;
-                mouthCalibration.observe(raw, timing.observationNanos());
-                if (mouthCalibration.complete()) {
-                    var result = mouthCalibration.result();
-                    result.ifPresent(profile -> mouthProfiles.put(vision.active(), profile));
-                    if (result.isPresent()) automaticMouth = true;
-                    mouthCalibrationMessage = result.isPresent() ? "Calibrated for " + vision.active()
-                            : "The captures overlap. Retry with three distinct openings.";
-                    mouthCalibration = null;
-                    assessmentRevision++;
+            var original = profile;
+            var features = vision.features();
+            double raw = features.mouthConfidence() >= .70 || vision.active() == VisionSettings.Provider.LEGACY
+                    ? features.rawMouth() : Double.NaN;
+            var updated = calibrationWizard.observe(original, eyes, raw, estimate, iris, vision.quality(),
+                    timing.receivedNanos(), timing.reliable(), subjectChanged,
+                    control.profile().effective().maximumObservationGapMillis(), poseControl.settings(), distractionSettings);
+            if (updated != original) {
+                accepted = calibrationWizard.status().step();
+                if (accepted == Step.EYES) {
+                    automaticEyes = true;
+                    eyeProgress = new Progress(CalibrationService.State.SUCCEEDED, 1, calibrationWizard.eyeSamples(),
+                            updated.eyes().baseline(), "Calibration successful.");
                 }
+                if (accepted == Step.MOUTH) automaticMouth = true;
+                profile = updated;
+                calibrations.put(updated.provider(), updated);
+                persistCalibrations();
             }
         }
-        var observation = pipeline.observe(control, poseControl, assessmentSettings, assessmentRevision,
-                latest.get().pose().calibration().state() == PoseCalibrationResult.State.COLLECTING,
-                eyes, calibrating ? Double.NaN : mar, estimate, timing, fps, published, performance != null, input,
-                distractionSettings, effectiveMouthSettings(vision.active()), resetMouth || subjectChanged);
+        var eyeProfile = effectiveEyeProfile(profile);
+        var mouthSettings = effectiveMouthSettings(vision.active(), profile);
+        var nextControl = new Control(eyeProfile, control.fatigue(), Action.APPLY);
+        if (appliedControl == null) pipeline = newPipeline(eyeProfile, mouthSettings, profile);
+        if (!nextControl.equals(appliedControl)) appliedControl = nextControl;
+        boolean paused = calibrating || calibrationBoundary;
+        var observation = pipeline.observe(appliedControl, poseControl, assessmentSettings, assessmentRevision,
+                false, eyes, mar, estimate, timing, fps, published, performance != null, input,
+                distractionSettings, mouthSettings, resetMouth || subjectChanged, profile, paused, accepted, eyeProgress);
         resetMouth = false;
+        calibrationBoundary = false;
         var reading = observation.eyes();
-        if (!reading.profile().equals(control.profile())) {
-            control = new Control(reading.profile(), control.fatigue(), Action.APPLY);
-        }
-        if (timing.reliable() && landmarks > 0 && observation.pose().estimate().isEmpty()) {
+        if (!paused && timing.reliable() && landmarks > 0 && observation.pose().estimate().isEmpty()) {
             tracking += estimate == null ? " · pose solve unavailable"
                     : estimate.normalizedError() > observation.pose().settings().maximumReprojectionError()
                     ? " · pose fit rejected" : " · pose timing unavailable";
         }
         latest.set(new Snapshot(State.RUNNING, tracking, landmarks, fps, error, pixels, timing.receivedNanos(),
-                reading.detection(), source, reading.profile(), reading.calibration(), observation.pose(),
-                observation.assessment(), vision.withPoseAvailable(observation.pose().estimate().isPresent()),
+                reading.detection(), source, reading.profile(), eyeProgress == null ? reading.calibration() : eyeProgress,
+                observation.pose(),
+                observation.assessment(), paused ? vision : vision.withPoseAvailable(observation.pose().estimate().isPresent()),
                 observation.distraction()));
         return observation.assessmentNanos();
     }
@@ -674,6 +781,7 @@ public final class MonitoringService implements AutoCloseable {
                         LOG.log(System.Logger.Level.WARNING, "Session completion listener failed.", e);
                     }
                 }
+                cancelCalibration();
                 State terminal = failed ? State.FAILED : source.isVideo() && !stopRequested ? State.COMPLETED : State.IDLE;
                 latest.set(lifecycleSnapshot(terminal, failed ? failure : ""));
                 pipeline = null;
@@ -940,6 +1048,7 @@ public final class MonitoringService implements AutoCloseable {
         closed = true;
         stop();
         executor.shutdown();
+        if (calibrationWriter != null) calibrationWriter.shutdown();
         if (active) {
             // Give the worker a bounded cleanup window without blocking JavaFX on a native camera call.
             Thread.ofPlatform().daemon(false).name("driveralert-shutdown").start(() -> {

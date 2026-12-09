@@ -1,16 +1,10 @@
 package com.driveralert.ui;
 
 import com.driveralert.model.HeadPoseMetrics;
-import com.driveralert.model.PoseCalibrationResult.State;
-import com.driveralert.service.MonitoringService;
 import java.util.Locale;
-import javafx.geometry.Pos;
-import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.ProgressBar;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.Tooltip;
-import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
@@ -19,7 +13,6 @@ import javafx.scene.paint.Color;
 import static com.driveralert.ui.DashboardReadings.UNAVAILABLE;
 
 public final class HeadPosePanel extends TitledPane {
-    private final VBox calibrationControls = new VBox(6);
     private final HBox angles;
     private boolean diagnostic;
     private final Label pitch = new Label();
@@ -30,39 +23,21 @@ public final class HeadPosePanel extends TitledPane {
     private final Label quality = new Label();
     private final Label counts = new Label();
     private final Label orientationTotals = new Label();
-    private final Label calibration = new Label();
-    private final ProgressBar progressBar = new ProgressBar();
-    private final Button calibrate = new Button("Calibrate neutral");
-    private final Button cancel = new Button("Cancel");
-    private final Button reset = new Button("Reset neutral");
-
     public HeadPosePanel() {
         setText("Head pose");
         getStyleClass().add("pose-panel");
         setExpanded(false);
         angles = new HBox(7, card("Pitch", pitch, PoseOverlay.X), card("Yaw", yaw, PoseOverlay.Y),
                 card("Roll", roll, PoseOverlay.Z));
-        var controls = new FlowPane(7, 7, calibrate, cancel, reset, progressBar);
-        controls.setAlignment(Pos.CENTER_LEFT);
-        calibration.setWrapText(true);
         orientation.setWrapText(true);
         counts.setWrapText(true);
         orientationTotals.setWrapText(true);
         orientationTotals.getStyleClass().add("muted");
         quality.getStyleClass().add("muted");
-        calibration.getStyleClass().add("muted");
-        progressBar.setAccessibleText("Neutral pose calibration progress");
-        progressBar.setPrefWidth(95);
-        for (var node : new javafx.scene.Node[] {cancel, reset, progressBar, calibration}) {
-            node.managedProperty().bind(node.visibleProperty());
-        }
         quality.managedProperty().bind(quality.visibleProperty());
         quality.setVisible(false);
-        calibrationControls.getChildren().addAll(controls, calibration);
         setContent(new VBox(8, angles, orientation, quality, counts, orientationTotals));
     }
-
-    public VBox calibrationControls() { return calibrationControls; }
 
     public void setDiagnostics(boolean enabled) {
         if (diagnostic == enabled) return;
@@ -72,13 +47,7 @@ public final class HeadPosePanel extends TitledPane {
         else Tooltip.uninstall(angles, raw);
     }
 
-    public void connect(MonitoringService service) {
-        calibrate.setOnAction(event -> service.calibratePose());
-        cancel.setOnAction(event -> service.cancelPoseCalibration());
-        reset.setOnAction(event -> service.resetPoseNeutral());
-    }
-
-    public void update(HeadPoseMetrics pose, boolean running, boolean video) {
+    public void update(HeadPoseMetrics pose, boolean running) {
         var relative = pose.relative().orElse(null);
         pitch.setText(relative == null ? UNAVAILABLE : degrees(relative.pitch()));
         yaw.setText(relative == null ? UNAVAILABLE : degrees(relative.yaw()));
@@ -110,28 +79,6 @@ public final class HeadPosePanel extends TitledPane {
         orientationTotals.setText(String.format(Locale.ROOT, "Sustained head turns %s · Non-neutral time %s",
                 running ? Integer.toString(pose.sustainedHeadTurns()) : UNAVAILABLE,
                 DashboardReadings.metric(running, pose.nonNeutralPercent(), "%.1f%%")));
-        var progress = pose.calibration();
-        boolean collecting = progress.state() == State.COLLECTING;
-        calibrate.setDisable(!running || video || collecting);
-        calibrate.setText(switch (progress.state()) {
-            case FAILED, CANCELED -> "Retry neutral calibration";
-            case SUCCEEDED -> "Recalibrate neutral";
-            default -> "Calibrate neutral";
-        });
-        cancel.setVisible(collecting);
-        reset.setVisible(!collecting && progress.state() != State.IDLE);
-        progressBar.setVisible(collecting);
-        progressBar.setProgress(progress.fraction());
-        calibration.setVisible(progress.state() != State.IDLE);
-        calibration.setText(switch (progress.state()) {
-            case IDLE -> "";
-            case COLLECTING -> "Face forward and hold still · " + progress.samples() + " samples";
-            case SUCCEEDED -> "Personalized neutral pose active";
-            case FAILED -> "Too little stable pose tracking. Face forward in even light and retry."
-                    + (progress.neutral().isPresent() ? " Previous baseline active." : "");
-            case CANCELED -> "Neutral calibration canceled."
-                    + (progress.neutral().isPresent() ? " Previous baseline active." : "");
-        });
     }
 
     private static VBox card(String name, Label value, Color color) {

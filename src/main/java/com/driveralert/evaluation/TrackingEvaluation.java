@@ -58,7 +58,8 @@ final class TrackingEvaluation {
         }
     }
 
-    public record Coverage(long frames, long faceFrames, long mouthFrames, long labeledMouthFrames,
+    public record Coverage(long frames, long faceFrames, long bilateralEyeFrames, long mouthFrames,
+                           long poseFrames, long irisFrames, long labeledMouthFrames,
                            long correctMouthFrames, long unavailableLabeledMouthFrames,
                            Double faceCoverage, Double mouthCoverage, Double mouthAccuracy) {}
 
@@ -67,20 +68,28 @@ final class TrackingEvaluation {
     public record Report(String provider, long minimumYawnMillis, long frames, long detectorRuns, Double processingFps,
                          Double detectorP50Millis, Double detectorP95Millis,
                          Double landmarkP50Millis, Double landmarkP95Millis, Double faceInferenceP95Millis,
+                         Double faceInferenceMeanMillis, Double faceInferenceP50Millis,
                          Coverage overall, Map<Condition, Coverage> byCondition, List<Reacquisition> reacquisition,
                          EvaluationMetrics yawns, Long speechFalsePositives) {}
 
     private static final class Counts {
         long frames;
         long faces;
+        long eyes;
         long mouths;
+        long poses;
+        long irises;
         long labeled;
         long correct;
         long unavailable;
 
-        void add(boolean face, Status mouth, MouthLabel label) {
+        void add(MonitoringService.Snapshot snapshot, Status mouth, MouthLabel label) {
             frames++;
-            if (face) faces++;
+            var features = snapshot.vision().features();
+            if (features.face()) faces++;
+            if (snapshot.detection().eyeMetrics().trackingValid()) eyes++;
+            if (features.pose()) poses++;
+            if (features.iris()) irises++;
             boolean valid = mouth != Status.UNAVAILABLE;
             if (valid) mouths++;
             if (label != MouthLabel.UNLABELED) {
@@ -91,7 +100,7 @@ final class TrackingEvaluation {
         }
 
         Coverage report() {
-            return new Coverage(frames, faces, mouths, labeled, correct, unavailable,
+            return new Coverage(frames, faces, eyes, mouths, poses, irises, labeled, correct, unavailable,
                     ratio(faces, frames), ratio(mouths, frames), ratio(correct, labeled));
         }
     }
@@ -121,11 +130,11 @@ final class TrackingEvaluation {
 
             var mouth = snapshot.detection().fatigue().mouth().status();
             var label = interval == null ? MouthLabel.UNLABELED : interval.mouth();
-            overall.add(frame.landmarksAvailable(), mouth, label);
+            overall.add(snapshot, mouth, label);
             if (interval != null) {
                 conditions.computeIfAbsent(interval.condition(), ignored -> new Counts())
-                        .add(frame.landmarksAvailable(), mouth, label);
-                if (interval.condition() == Condition.REAPPEARANCE && frame.landmarksAvailable()) {
+                        .add(snapshot, mouth, label);
+                if (interval.condition() == Condition.REAPPEARANCE && snapshot.vision().features().face()) {
                     reacquired.putIfAbsent(interval, time - interval.startMillis());
                 }
             }
@@ -146,9 +155,15 @@ final class TrackingEvaluation {
             conditions.forEach((condition, counts) -> byCondition.put(condition, counts.report()));
             var reacquisition = intervals.stream().filter(interval -> interval.condition() == Condition.REAPPEARANCE)
                     .map(interval -> new Reacquisition(interval.startMillis(), reacquired.get(interval))).toList();
+            detector.sort(Long::compare);
+            landmark.sort(Long::compare);
+            inference.sort(Long::compare);
+            double meanInference = inference.stream().mapToLong(Long::longValue).average().orElse(Double.NaN);
             return new Report(provider, minimumYawnMillis, overall.frames, detector.size(), ratio(overall.frames * 1_000_000_000L, processing),
                     percentile(detector, .50), percentile(detector, .95), percentile(landmark, .50),
-                    percentile(landmark, .95), percentile(inference, .95), overall.report(), byCondition, reacquisition,
+                    percentile(landmark, .95), percentile(inference, .95),
+                    inference.isEmpty() ? null : meanInference / 1_000_000,
+                    percentile(inference, .50), overall.report(), byCondition, reacquisition,
                     EvaluationMetrics.calculate(metrics), conditions.containsKey(Condition.SPEECH) ? speech : null);
         }
     }
@@ -207,7 +222,6 @@ final class TrackingEvaluation {
 
     private static Double percentile(List<Long> values, double percentile) {
         if (values.isEmpty()) return null;
-        values.sort(Long::compare);
         return values.get((int) Math.ceil(percentile * values.size()) - 1) / 1_000_000.0;
     }
 

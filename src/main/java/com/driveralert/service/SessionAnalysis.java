@@ -47,6 +47,11 @@ final class SessionAnalysis {
 
     Reading observe(Control control, EyeMetrics eyes, double mar, boolean reliable, double fps, long now,
                     FatigueSettings mouthSettings, boolean breakMouth) {
+        return observe(control, eyes, mar, reliable, fps, now, mouthSettings, breakMouth, false);
+    }
+
+    Reading observe(Control control, EyeMetrics eyes, double mar, boolean reliable, double fps, long now,
+                    FatigueSettings mouthSettings, boolean breakMouth, boolean paused) {
         if (applied != control) {
             apply(control, now);
         }
@@ -56,7 +61,10 @@ final class SessionAnalysis {
             eyes = EyeMetrics.unavailable(eyes.timestampNanos());
         }
         MonitoringResult result;
-        if (calibration != null) {
+        if (paused) {
+            detector.breakObservation();
+            result = detector.calibrating(EyeMetrics.unavailable(eyes.timestampNanos()), fps);
+        } else if (calibration != null) {
             progress = calibration.observe(eyes, now);
             if (progress.state() == CalibrationService.State.SUCCEEDED) {
                 profile = profile.calibrated(progress.baseline());

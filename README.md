@@ -34,7 +34,7 @@ Run the setup and Maven commands from the project root so the app can find `mode
 
 On **Dashboard**, choose **Webcam** and **Start**, or choose **Open video…** and **Play video**. The preview remains visible during warnings. The session panel shows potential yawns, confirmed inattention warnings and elapsed time. When a feature is obscured, its state shows as unavailable.
 
-Use **Settings → Calibration** for personalized eye, mouth, head pose or gaze measurements. While monitoring, **Analytics** displays the selected live signal and its last 15 seconds. The rolling fatigue metrics use a 60-second window by default and become available after 10 valid seconds at 70% coverage. [Interface guide](docs/dashboard.md) · [Fatigue assessment](docs/stage-7.md)
+With the webcam running, choose **Calibrate…** to guide eye, mouth, head pose, and forward gaze calibration. Accepted values save locally and load for the matching vision provider and model. Use **Settings → Calibration** to recalibrate or reset individual measurements. While monitoring, **Analytics** displays the selected live signal and its last 15 seconds. The rolling fatigue metrics use a 60-second window by default and become available after 10 valid seconds at 70% coverage. [Interface guide](docs/dashboard.md) · [Fatigue assessment](docs/stage-7.md)
 
 ## History, reports and research
 
@@ -73,6 +73,8 @@ Run the webcam and audio acceptance checklist on a Mac while seated and stationa
 
 ## Documentation
 
+- [Stage 16 guided calibration and local profiles](docs/stage-16.md)
+- [Stage 17 automated validation and provider benchmarks](docs/stage-17.md)
 - [Stage 12 distraction and historical analytics](docs/stage-12.md)
 - [Stage 13 facial tracking and yawn recognition](docs/stage-13.md)
 - [Stage 11 vision providers](docs/stage-11.md)
@@ -103,4 +105,4 @@ Run the webcam and audio acceptance checklist on a Mac while seated and stationa
 
 ## Limitations and privacy
 
-DriverAlert is an educational research prototype. Use it while seated and stationary. Webcam frames are processed locally in memory. Optional session history retains measurements, settings and events. The persisted schema excludes images, raw landmarks, audio and source paths. The combined score describes tracked indicators and provides no evidence of physiological fatigue or driving fitness. Lighting, pose, frame rate and occlusion affect tracking and event coverage.
+DriverAlert is an educational research prototype. Use it while seated and stationary. Webcam frames are processed locally in memory. Calibration profiles retain only scalar baselines and thresholds, timestamps, and model information. Optional session history retains measurements, settings and events. The persisted schema excludes images, raw landmarks, audio and source paths. The combined score describes tracked indicators and provides no evidence of physiological fatigue or driving fitness. Lighting, pose, frame rate and occlusion affect tracking and event coverage.

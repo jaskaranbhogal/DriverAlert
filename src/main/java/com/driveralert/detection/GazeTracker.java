@@ -25,6 +25,18 @@ public final class GazeTracker {
     private Point2D smoothed;
     private Direction previous = Direction.UNAVAILABLE;
 
+    public boolean useNeutral(Point2D neutral) {
+        Double x = neutral == null ? null : neutral.x();
+        Double y = neutral == null ? null : neutral.y();
+        if (java.util.Objects.equals(x, calibration.neutralX()) && java.util.Objects.equals(y, calibration.neutralY())) {
+            return false;
+        }
+        calibration = neutral == null ? Calibration.defaults() : new Calibration(CalibrationState.CALIBRATED, x, y, 1);
+        smoothed = null;
+        previous = Direction.UNAVAILABLE;
+        return true;
+    }
+
     public GazeReading observe(Action action, Point2D iris, PoseAngles pose, double quality, long timestamp,
                                long maximumGap, DistractionSettings settings) {
         if (action != Action.NONE) {

@@ -147,7 +147,8 @@ public final class GuiIntegrationSmoke {
                 }
                 return null;
             });
-            System.out.println("GUI smoke passed: four sections, dashboard layout at both sizes, diagnostics, settings, analytics, history, replay, stop and source switching.");
+            System.out.println("GUI smoke passed: four sections, dashboard layout at both sizes, calibration controls, "
+                    + "diagnostics, settings, analytics, history, replay, stop and source switching.");
         } finally {
             if (ui != null) {
                 Ui application = ui;
@@ -174,13 +175,18 @@ public final class GuiIntegrationSmoke {
             throw new IllegalStateException("Advanced controls or scrolling remain on Dashboard.");
         }
         for (var id : List.of("#liveEyes", "#liveMouth", "#liveHead", "#potentialYawns", "#inattentionEvents",
-                "#sessionDuration", "#startButton", "#stopButton", "#webcamButton", "#videoButton")) {
+                "#sessionDuration", "#startButton", "#stopButton", "#webcamButton", "#videoButton",
+                "#calibrateButton", "#calibrationStatus")) {
             var node = dashboard.lookup(id);
             var bounds = node.localToScene(node.getLayoutBounds());
             if (!node.isVisible() || bounds.getMaxX() > ui.stage().getScene().getWidth()
                     || bounds.getMaxY() > ui.stage().getScene().getHeight()) {
                 throw new IllegalStateException("Dashboard control is clipped: " + id);
             }
+        }
+        if (!liveButton(ui, "#calibrateButton").isDisabled()
+                || !"Webcam calibration only".equals(((Label) dashboard.lookup("#calibrationStatus")).getText())) {
+            throw new IllegalStateException("Recorded playback must show calibration as webcam-only.");
         }
         if (available.getHeight() < 240 || available.getWidth() < 370
                 || fit.getWidth() <= 0 || fit.getHeight() <= 0
@@ -224,6 +230,16 @@ public final class GuiIntegrationSmoke {
     private static void checkSettings(Ui ui) {
         var settings = ui.navigation().getSelectionModel().getSelectedItem().getContent();
         checkPinnedSettings(settings);
+        var buttons = settings.lookupAll(".button").stream().filter(Button.class::isInstance).map(Button.class::cast).toList();
+        for (var control : List.of("Calibrate Eyes (EAR)", "Calibrate Mouth (MAR)",
+                "Calibrate Neutral head pose", "Calibrate Forward gaze")) {
+            if (buttons.stream().noneMatch(button -> control.equals(button.getAccessibleText()) && button.isDisabled())) {
+                throw new IllegalStateException("Expected a webcam-only control in Settings: " + control);
+            }
+        }
+        if (buttons.stream().noneMatch(button -> "Reset all calibrations".equals(button.getText()))) {
+            throw new IllegalStateException("Global calibration reset is missing from Settings.");
+        }
         var advanced = settings.lookupAll(".titled-pane").stream().filter(node -> node instanceof TitledPane pane
                 && "Advanced detection".equals(pane.getText())).map(TitledPane.class::cast).findFirst().orElseThrow();
         advanced.setAnimated(false);

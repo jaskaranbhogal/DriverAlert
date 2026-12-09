@@ -8,6 +8,7 @@ import com.driveralert.analytics.SessionEvent.State;
 import com.driveralert.analytics.SessionEvent.Type;
 import com.driveralert.analytics.SessionRecord.Configuration;
 import com.driveralert.capture.InputSource;
+import com.driveralert.calibration.CalibrationProfile.Step;
 import com.driveralert.detection.CalibrationService;
 import com.driveralert.model.AssessmentEvidence.Indicator;
 import com.driveralert.model.AssessmentLevel;
@@ -72,10 +73,16 @@ public final class SessionTimeline {
     public void observe(EyeMetrics rawEyes, MonitoringResult reading, CalibrationService.Progress calibration,
                         HeadPoseMetrics pose, FatigueAssessment assessment, Configuration applied,
                         DistractionReading distraction) {
+        observe(rawEyes, reading, calibration, pose, assessment, applied, distraction, false, null);
+    }
+
+    public void observe(EyeMetrics rawEyes, MonitoringResult reading, CalibrationService.Progress calibration,
+                        HeadPoseMetrics pose, FatigueAssessment assessment, Configuration applied,
+                        DistractionReading distraction, boolean profileManaged, Step accepted) {
         long nanos = rawEyes.timestampNanos();
         long time = Math.max(previousTime, millis(source == InputSource.Type.VIDEO ? nanos : nanos - origin));
         boolean settingsChanged = !configuration.equals(applied);
-        boolean hadEvents = captureDistraction(distraction, time);
+        boolean hadEvents = captureDistraction(distraction, time, profileManaged, accepted == Step.GAZE);
 
         if (settingsChanged) {
             add(Type.SETTINGS_CHANGED, time, null, State.TRANSITION, Map.of(), "", applied);
@@ -83,11 +90,12 @@ public final class SessionTimeline {
             hadEvents = true;
         }
         boolean tracking = rawEyes.trackingValid() && reading.status() != DriverStatus.TRACKING_LOST;
-        if (tracked != null && tracked != tracking) {
+        boolean calibrating = reading.status() == DriverStatus.CALIBRATING;
+        if (!calibrating && tracked != null && tracked != tracking) {
             add(tracking ? Type.TRACKING_RECOVERED : Type.TRACKING_LOST, time, null, State.TRANSITION, Map.of(), "", null);
             hadEvents = true;
         }
-        tracked = tracking;
+        tracked = calibrating ? null : tracking;
         var fatigue = reading.fatigue();
         var oldFatigue = previous == null ? null : previous.fatigue();
         boolean closed = reading.status() == DriverStatus.EYES_CLOSED || reading.status() == DriverStatus.CAUTION
@@ -153,12 +161,15 @@ public final class SessionTimeline {
                     Map.of("baselineEar", calibration.baseline(), "samples", (double) calibration.samples()), "", null);
             hadEvents = true;
         }
-        if (pose.calibration().state() == PoseCalibrationResult.State.SUCCEEDED
-                && (previousPose == null || previousPose.calibration().state() != pose.calibration().state())) {
+        boolean poseCalibrated = profileManaged ? accepted == Step.POSE
+                : pose.calibration().state() == PoseCalibrationResult.State.SUCCEEDED
+                        && (previousPose == null || previousPose.calibration().state() != pose.calibration().state());
+        if (poseCalibrated) {
             var neutral = pose.calibration().neutral().orElseThrow();
-            add(Type.POSE_CALIBRATION, time, null, State.COMPLETED,
-                    Map.of("pitchDegrees", neutral.pitch(), "yawDegrees", neutral.yaw(), "rollDegrees", neutral.roll(),
-                            "samples", (double) pose.calibration().samples()), "", null);
+            var values = new LinkedHashMap<>(Map.of("pitchDegrees", neutral.pitch(), "yawDegrees", neutral.yaw(),
+                    "rollDegrees", neutral.roll()));
+            if (!profileManaged) values.put("samples", (double) pose.calibration().samples());
+            add(Type.POSE_CALIBRATION, time, null, State.COMPLETED, values, "", null);
             hadEvents = true;
         }
 
@@ -169,7 +180,8 @@ public final class SessionTimeline {
                 angles == null ? null : angles.yaw(), angles == null ? null : angles.roll(), tracking,
                 fatigue.eyeSegment(), fatigue.mouthSegment(), pose.segment(), assessment.segment(), distraction == null ? null : new SessionSample.Distraction(distraction.score(),
                         distraction.gaze().direction(), distraction.phone(), distraction.phoneConfidence(), distraction.segment()));
-        boolean edge = lastSample == null || differentAvailability(lastSample, sample);
+        boolean continuingCalibration = calibrating && previous != null && previous.status() == DriverStatus.CALIBRATING;
+        boolean edge = lastSample == null || !continuingCalibration && differentAvailability(lastSample, sample);
         if ((edge || hadEvents) && lastSample != null) {
             retainBoundary(lastSample);
         }
@@ -195,7 +207,7 @@ public final class SessionTimeline {
         previousTime = time;
     }
 
-    private boolean captureDistraction(DistractionReading next, long time) {
+    private boolean captureDistraction(DistractionReading next, long time, boolean profileManaged, boolean accepted) {
         if (next == null) return false;
         var old = previousDistraction == null ? DistractionReading.empty(0) : previousDistraction;
         previousDistraction = next;
@@ -214,8 +226,9 @@ public final class SessionTimeline {
                 State.CONFIRMED, Map.of(), "", null);
         if (next.warnings() > old.warnings()) add(Type.DISTRACTION_WARNING, time, null,
                 State.CONFIRMED, Map.of("score", next.score()), "", null);
-        boolean calibrated = next.gaze().calibration().state() == GazeReading.CalibrationState.CALIBRATED
-                && old.gaze().calibration().state() != GazeReading.CalibrationState.CALIBRATED;
+        boolean calibrated = profileManaged ? accepted
+                : next.gaze().calibration().state() == GazeReading.CalibrationState.CALIBRATED
+                        && old.gaze().calibration().state() != GazeReading.CalibrationState.CALIBRATED;
         if (calibrated) add(Type.GAZE_CALIBRATION, time, null, State.COMPLETED,
                 Map.of("neutralX", next.gaze().calibration().neutralX(), "neutralY", next.gaze().calibration().neutralY()), "", null);
         return count != oldCount || calibrated;
