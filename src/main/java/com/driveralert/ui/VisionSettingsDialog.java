@@ -38,13 +38,12 @@ public final class VisionSettingsDialog {
         var lighting = check("Lift shadows before modern inference", vision.lighting());
         var dense = check("Dense facial landmark overlay", vision.denseOverlay());
         var iris = check("Iris overlay", vision.irisOverlay());
-        var debug = check("Facial tracking diagnostics", vision.trackingDebug());
         var phones = check("Run phone detector", vision.detectPhones());
         var boxes = check("Phone bounding boxes", vision.phoneOverlay());
         var status = service.latest().vision();
         var availability = new Label("Modern models " + (status.modernInstalled() ? "installed" : "missing")
                 + " · Phone model " + (status.phoneInstalled() ? "installed" : "missing"));
-        var options = new VBox(8, availability, visionGrid, lighting, dense, iris, debug, phones, boxes);
+        var options = new VBox(8, availability, visionGrid, lighting, dense, iris, phones, boxes);
 
         var gazeGrid = grid();
         var h = field(gazeGrid, "Horizontal gaze threshold", distraction.horizontalThreshold());
@@ -77,7 +76,7 @@ public final class VisionSettingsDialog {
         pane.lookupButton(ButtonType.APPLY).addEventFilter(ActionEvent.ACTION, event -> {
             try {
                 var next = new VisionSettings(provider.getValue(), lighting.isSelected(), dense.isSelected(),
-                        iris.isSelected(), phones.isSelected(), boxes.isSelected(), decimal(confidence), integer(interval), debug.isSelected());
+                        iris.isSelected(), phones.isSelected(), boxes.isSelected(), decimal(confidence), integer(interval), vision.trackingDebug());
                 var attention = new DistractionSettings(decimal(h), decimal(v), integer(gaze), integer(down),
                         integer(head), integer(phone), Math.toIntExact(integer(gw)), Math.toIntExact(integer(hw)),
                         Math.toIntExact(integer(pw)), decimal(score), integer(duration), audio.isSelected());

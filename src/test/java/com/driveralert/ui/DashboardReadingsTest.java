@@ -1,6 +1,13 @@
 package com.driveralert.ui;
 
+import com.driveralert.model.AssessmentSettings;
+import com.driveralert.model.DistractionReading;
 import com.driveralert.model.DriverStatus;
+import com.driveralert.model.FatigueAssessment;
+import com.driveralert.model.GazeReading;
+import com.driveralert.model.HeadPoseMetrics;
+import com.driveralert.model.HeadPoseSettings;
+import com.driveralert.model.MouthMetrics;
 import com.driveralert.model.EyeMetrics;
 import com.driveralert.model.MonitoringResult;
 import com.driveralert.model.MonitoringSettings;
@@ -31,6 +38,40 @@ class DashboardReadingsTest {
         assertEquals(Status.STOPPING, DashboardReadings.status(State.STOPPING, DriverStatus.IDLE, false));
         assertEquals(Status.ERROR, DashboardReadings.status(State.STARTING, DriverStatus.IDLE, true));
         assertEquals(Status.ERROR, DashboardReadings.status(State.FAILED, DriverStatus.ERROR, false));
+    }
+
+    @Test
+    void limitedOrExpiredTrackingNeverGetsANormalBanner() {
+        var detection = new MonitoringResult(DriverStatus.MONITORING, new EyeMetrics(.28, .28, true, 0),
+                0, 0, 0, 24, MonitoringSettings.defaults());
+        var pose = HeadPoseMetrics.empty(HeadPoseSettings.defaults());
+        var fatigue = FatigueAssessment.idle(AssessmentSettings.defaults(), 0);
+        assertEquals(Status.LIMITED_TRACKING, DashboardReadings.liveStatus(State.RUNNING, detection,
+                false, false, false, pose, fatigue, DistractionReading.empty(0)));
+        assertEquals(Status.TRACKING_LOST, DashboardReadings.liveStatus(State.RUNNING, detection,
+                false, true, false, pose, fatigue, DistractionReading.empty(0)));
+        assertEquals(DashboardReadings.Tone.NEUTRAL, DashboardReadings.eyes(detection, false).tone());
+        assertEquals(DashboardReadings.Tone.NEUTRAL, DashboardReadings.head(pose, true).tone());
+    }
+
+    @Test
+    void liveIndicatorsShowYawnCandidatesAndWarningsAtTheRightSeverity() {
+        var detection = new MonitoringResult(DriverStatus.DROWSINESS_WARNING, new EyeMetrics(.1, .1, true, 0),
+                2500, 0, 1, 24, MonitoringSettings.defaults());
+        var pose = HeadPoseMetrics.empty(HeadPoseSettings.defaults());
+        var fatigue = FatigueAssessment.idle(AssessmentSettings.defaults(), 0);
+        var distraction = new DistractionReading(DistractionReading.State.EXPERIMENTAL_WARNING,
+                GazeReading.unavailable(GazeReading.Calibration.defaults()), DistractionReading.PhoneState.UNAVAILABLE,
+                null, 90.0, 0, 0, 0, 100, 0, 0, 0, 1, 1, 1, 0, 1, 0, 0, 1, true, 0, 0);
+        assertEquals(Status.WARNING, DashboardReadings.liveStatus(State.RUNNING, detection,
+                false, false, false, pose, fatigue, distraction));
+        assertEquals(Status.DISTRACTION_WARNING, DashboardReadings.liveStatus(State.RUNNING, detection.trackingLost(),
+                false, false, false, pose, fatigue, distraction));
+        assertEquals(DashboardReadings.Tone.WARNING, DashboardReadings.eyes(detection, true).tone());
+        assertEquals("Possible yawn", DashboardReadings.mouth(MouthMetrics.Status.POSSIBLE_YAWN, true).label());
+        assertEquals(DashboardReadings.Tone.CAUTION,
+                DashboardReadings.mouth(MouthMetrics.Status.SUSTAINED_WIDE_OPENING, true).tone());
+        assertEquals("Unavailable", DashboardReadings.mouth(MouthMetrics.Status.NORMAL, false).label());
     }
 
     @Test

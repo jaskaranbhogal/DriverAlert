@@ -14,6 +14,8 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.VBox;
 
 public final class DistractionPanel extends TitledPane {
+    private final VBox calibrationControls = new VBox(6);
+    private final Label technical = info();
     private final Label models = info();
     private final Label details = info();
     private final Label evidence = info();
@@ -31,8 +33,17 @@ public final class DistractionPanel extends TitledPane {
         score.setMaxWidth(Double.MAX_VALUE);
         score.setAccessibleText("Experimental distraction score");
         score.managedProperty().bind(score.visibleProperty());
-        setContent(new VBox(8, models, details, score, evidence, events, calibration,
-                new FlowPane(6, 6, calibrate, cancel, reset)));
+        calibrationControls.getChildren().addAll(new FlowPane(6, 6, calibrate, cancel, reset), calibration);
+        for (var row : new Label[] {models, technical}) row.managedProperty().bind(row.visibleProperty());
+        setDiagnostics(false);
+        setContent(new VBox(8, details, score, evidence, events, models, technical));
+    }
+
+    public VBox calibrationControls() { return calibrationControls; }
+
+    public void setDiagnostics(boolean enabled) {
+        models.setVisible(enabled);
+        technical.setVisible(enabled);
     }
 
     public void connect(MonitoringService service) {
@@ -46,10 +57,11 @@ public final class DistractionPanel extends TitledPane {
         setText(running ? "Distraction · " + label : "Distraction indicators");
         models.setText(vision.detail() + " · Modern models " + (vision.modernInstalled() ? "installed" : "missing")
                 + " · Phone model " + (vision.phoneReady() ? "ready" : vision.phoneInstalled() ? "installed" : "missing"));
-        details.setText(String.format(Locale.ROOT, "Face quality %s · Gaze %s · Gaze quality %s · Away %.1f s%nPhone %s · Confidence %s",
-                percent(vision.quality()),
-                reading.gaze().direction().name().toLowerCase(Locale.ROOT), percent(reading.gaze().quality()),
-                reading.gazeMillis() / 1000.0, reading.phone().name().toLowerCase(Locale.ROOT).replace('_', ' '),
+        details.setText(String.format(Locale.ROOT, "Gaze %s · Away %.1f s%nPhone %s",
+                reading.gaze().direction().name().toLowerCase(Locale.ROOT), reading.gazeMillis() / 1000.0,
+                reading.phone().name().toLowerCase(Locale.ROOT).replace('_', ' ')));
+        technical.setText(String.format(Locale.ROOT, "Face quality %s · Gaze quality %s · Phone confidence %s",
+                percent(vision.quality()), percent(reading.gaze().quality()),
                 percent(reading.phoneConfidence() == null ? Double.NaN : reading.phoneConfidence())));
         score.setVisible(reading.score() != null);
         score.setProgress(reading.score() == null ? 0 : reading.score() / 100);

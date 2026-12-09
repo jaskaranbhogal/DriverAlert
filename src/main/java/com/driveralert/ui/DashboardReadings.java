@@ -1,6 +1,12 @@
 package com.driveralert.ui;
 
+import com.driveralert.model.AssessmentLevel;
+import com.driveralert.model.DistractionReading;
 import com.driveralert.model.DriverStatus;
+import com.driveralert.model.FatigueAssessment;
+import com.driveralert.model.HeadPoseMetrics;
+import com.driveralert.model.MouthMetrics;
+import com.driveralert.model.OrientationStatus;
 import com.driveralert.model.MonitoringResult;
 import com.driveralert.service.MonitoringService.Snapshot;
 import com.driveralert.service.MonitoringService.State;
@@ -12,18 +18,22 @@ public final class DashboardReadings {
     public static final String UNAVAILABLE = "—";
 
     public enum Status {
-        IDLE("Inactive", "Monitoring is paused. Start a session when ready.", "neutral"),
-        STARTING("Starting", "Loading the tracking models and opening the camera.", "neutral"),
-        STOPPING("Stopping", "Releasing the camera.", "neutral"),
-        COMPLETED("Completed", "Video analysis is complete. Open Last summary for results.", "neutral"),
-        CALIBRATING("Calibrating", "Keep one face in view while measurements are collected.", "neutral"),
-        MONITORING("Monitoring", "No prolonged eye closure detected.", "normal"),
-        EYES_CLOSED("Eyes closed", "Measuring continuous eye closure.", "notice"),
-        CAUTION("Warning", "Prolonged eye closure detected. Stay alert.", "caution"),
-        WARNING("Critical alert", "Drowsiness alert. Continuous closure reached the warning duration.", "warning"),
-        TRACKING_LOST("Tracking lost", "Eye activity cannot currently be measured.", "neutral"),
-        ERROR("Monitoring error", "Check the selected source and restart monitoring.", "unavailable"),
-        CAMERA_UNAVAILABLE("Camera unavailable", "Check the camera connection or choose a recording.", "unavailable"),
+        IDLE("Ready to monitor", "Choose a source and start when you’re ready.", "neutral"),
+        STARTING("Starting monitoring", "Opening the selected source.", "neutral"),
+        STOPPING("Stopping monitoring", "Closing the selected source.", "neutral"),
+        COMPLETED("Recording complete", "Review the session in History or replay the recording.", "neutral"),
+        CALIBRATING("Calibrating", "Follow the instructions in Settings.", "neutral"),
+        MONITORING("Monitoring", "Live observations are available.", "normal"),
+        EYES_CLOSED("Eyes closed", "Continuous eye closure detected.", "caution"),
+        CAUTION("Eye closure caution", "Prolonged eye closure detected.", "caution"),
+        WARNING("Drowsiness warning", "Eyes have remained closed.", "warning"),
+        DISTRACTION_WARNING("Inattention warning", "Sustained signs of distraction detected.", "warning"),
+        FATIGUE_WARNING("Fatigue warning", "Multiple indicators suggest elevated fatigue.", "warning"),
+        FATIGUE_CAUTION("Fatigue caution", "Several fatigue indicators are elevated.", "caution"),
+        LIMITED_TRACKING("Limited tracking", "Some live observations are unavailable.", "neutral"),
+        TRACKING_LOST("Eye tracking unavailable", "Keep your face visible to the camera.", "neutral"),
+        ERROR("Monitoring error", "Check the selected source and try again.", "unavailable"),
+        CAMERA_UNAVAILABLE("Camera unavailable", "Check the camera connection and permissions, then try again.", "unavailable"),
         VIDEO_UNAVAILABLE("Video unavailable", "Check the recording or choose another file.", "unavailable");
 
         public final String title;
@@ -61,6 +71,65 @@ public final class DashboardReadings {
                 case TRACKING_LOST -> Status.TRACKING_LOST;
                 case ERROR -> Status.ERROR;
             };
+        };
+    }
+
+    public enum Tone { NORMAL, NEUTRAL, CAUTION, WARNING }
+    public record Indicator(String label, Tone tone) {}
+
+    public static Status liveStatus(State state, MonitoringResult detection, boolean stale, boolean detectionStale,
+                                    boolean video, HeadPoseMetrics pose, FatigueAssessment assessment,
+                                    DistractionReading distraction) {
+        var status = status(state, detection.status(), stale);
+        if (stale || status == Status.ERROR) return video ? Status.VIDEO_UNAVAILABLE : Status.CAMERA_UNAVAILABLE;
+        if (state != State.RUNNING) return status;
+        if (detectionStale) return Status.TRACKING_LOST;
+        if (status == Status.WARNING) return status;
+        if (distraction.warningActive()) return Status.DISTRACTION_WARNING;
+        if (assessment.score().isPresent() && assessment.level() == AssessmentLevel.CRITICAL) {
+            return Status.FATIGUE_WARNING;
+        }
+        if (status == Status.MONITORING) {
+            if (!detection.eyeMetrics().trackingValid() || detection.fatigue().mouth().status() == MouthMetrics.Status.UNAVAILABLE
+                    || pose.relative().isEmpty() || pose.orientation() == OrientationStatus.UNAVAILABLE) return Status.LIMITED_TRACKING;
+            if (assessment.score().isPresent() && assessment.level() == AssessmentLevel.HIGH) return Status.FATIGUE_CAUTION;
+        }
+        return status;
+    }
+
+    public static Indicator eyes(MonitoringResult detection, boolean live) {
+        if (!live) return new Indicator("Unavailable", Tone.NEUTRAL);
+        if (detection.status() == DriverStatus.CALIBRATING) return new Indicator("Calibrating", Tone.NEUTRAL);
+        if (!detection.eyeMetrics().trackingValid()) return new Indicator("Unavailable", Tone.NEUTRAL);
+        return switch (detection.status()) {
+            case MONITORING -> new Indicator("Open", Tone.NORMAL);
+            case EYES_CLOSED, CAUTION -> new Indicator("Closed", Tone.CAUTION);
+            case DROWSINESS_WARNING -> new Indicator("Prolonged closure", Tone.WARNING);
+            default -> new Indicator("Unavailable", Tone.NEUTRAL);
+        };
+    }
+
+    public static Indicator mouth(MouthMetrics.Status status, boolean live) {
+        if (!live) return new Indicator("Unavailable", Tone.NEUTRAL);
+        return switch (status) {
+            case NORMAL -> new Indicator("Closed", Tone.NORMAL);
+            case MOUTH_OPEN -> new Indicator("Open", Tone.NEUTRAL);
+            case POSSIBLE_YAWN -> new Indicator("Possible yawn", Tone.CAUTION);
+            case SUSTAINED_WIDE_OPENING -> new Indicator("Sustained wide opening", Tone.CAUTION);
+            case UNAVAILABLE -> new Indicator("Unavailable", Tone.NEUTRAL);
+        };
+    }
+
+    public static Indicator head(HeadPoseMetrics pose, boolean live) {
+        if (!live || pose.relative().isEmpty()) return new Indicator("Unavailable", Tone.NEUTRAL);
+        return switch (pose.orientation()) {
+            case UNAVAILABLE -> new Indicator("Unavailable", Tone.NEUTRAL);
+            case NEUTRAL -> new Indicator("Facing forward", Tone.NORMAL);
+            case HEAD_TURNED_LEFT -> new Indicator("Turned left", pose.sustained() ? Tone.CAUTION : Tone.NEUTRAL);
+            case HEAD_TURNED_RIGHT -> new Indicator("Turned right", pose.sustained() ? Tone.CAUTION : Tone.NEUTRAL);
+            case HEAD_DOWN -> new Indicator("Looking down", pose.sustained() ? Tone.CAUTION : Tone.NEUTRAL);
+            case HEAD_UP -> new Indicator("Looking up", pose.sustained() ? Tone.CAUTION : Tone.NEUTRAL);
+            case HEAD_TILTED -> new Indicator("Head tilted", pose.sustained() ? Tone.CAUTION : Tone.NEUTRAL);
         };
     }
 
