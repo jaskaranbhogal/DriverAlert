@@ -46,7 +46,7 @@ Expand **Fatigue assessment** for the score gauge, available indicator weight, p
 
 The merged Stage 6 baseline passed 156 tests. Stage 7 passes 172 tests and adds deterministic coverage for scoring, overlap, event expiry, state transitions, episode cooldown, stale observations, audio precedence and session time-weighting. All three requested Maven commands passed with Java 25.
 
-The macOS JavaFX smoke test verified compact-window settings validation, score-chart selection, and stale score clearing. A generated MP4 with a public portrait followed by blank frames exercised partial evidence, full scores, tracking loss, and EOF summary with a shortened test window. The summary reported 52.7% full assessment coverage for that fixture. A physical webcam smoke test verified 640 × 480 capture, Stop, cleared assessment, and completed summary. [Stationary acceptance checklist](testing.md#stage-7-acceptance)
+The macOS JavaFX smoke test verified compact-window settings validation, score-chart selection, and stale score clearing. A generated MP4 with a public portrait followed by blank frames exercised partial evidence, full scores, tracking loss, and EOF summary with a shortened test window. The summary reported 52.7% full assessment coverage for that fixture. A physical webcam smoke test verified 640 × 480 capture, Stop, cleared assessment, and completed summary. [Stationary acceptance checklist](../testing.md#stage-7-acceptance)
 
 Live physiological accuracy, successful live calibration, and physical speaker and combined-alert acceptance remain unverified. No performance benchmark or accuracy study was conducted.
 

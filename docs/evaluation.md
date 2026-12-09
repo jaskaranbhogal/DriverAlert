@@ -74,4 +74,4 @@ cp evaluation-data/manifests/portrait-motion.json "$fixture/"
 ./scripts/evaluate.sh mouth-fixture
 ```
 
-To run the same harness on main at `2a20fde`, use a separate checkout or extracted archive and copy `TrackingEvaluation.java`, `SyntheticVideo.java`, `EvaluationRunner.java` and `MouthTraceEvaluation.java` from the feature into its evaluation package. Run the commands with absolute paths to the shared fixture manifest and model directory so both revisions process identical media. Keep the development fixture outside any physical holdout analysis. [Measured comparison and limitations](stage-13.md)
+To run the same harness on main at `2a20fde`, use a separate checkout or extracted archive and copy `TrackingEvaluation.java`, `SyntheticVideo.java`, `EvaluationRunner.java` and `MouthTraceEvaluation.java` from the feature into its evaluation package. Run the commands with absolute paths to the shared fixture manifest and model directory so both revisions process identical media. Keep the development fixture outside any physical holdout analysis. [Measured comparison and limitations](stages/stage-13.md)

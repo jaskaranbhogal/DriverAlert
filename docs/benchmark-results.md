@@ -1,6 +1,6 @@
 # Recorded-pipeline benchmark
 
-The [Stage 17 provider comparison](stage-17.md#native-provider-comparison) measures YuNet / Face Mesh and Haar / LBF on identical portrait-motion footage. It reports worker throughput, inference latency, per-feature coverage, detector frequency, reacquisition, process CPU time and peak RSS. The archived recorded-pipeline measurements below use the earlier procedural fixture.
+The [Stage 17 provider comparison](stages/stage-17.md#native-provider-comparison) measures YuNet / Face Mesh and Haar / LBF on identical portrait-motion footage. It reports worker throughput, inference latency, per-feature coverage, detector frequency, reacquisition, process CPU time and peak RSS. The archived recorded-pipeline measurements below use the earlier procedural fixture.
 
 Measured on an Apple M2 MacBook Pro with 8 CPU cores and 16 GB memory, macOS 27.0.1 (aarch64), and Java 25.0.2+10-LTS-69. DriverAlert uses the checksum-verified Haar `haarcascade_frontalface_alt2.xml` and `lbfmodel.yaml`, JavaCV 1.5.12, OpenCV 4.11.0 and the default EAR, fatigue, pose and combined scoring settings.
 

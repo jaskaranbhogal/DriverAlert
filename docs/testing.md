@@ -44,7 +44,7 @@ Run the webcam steps above while seated and stationary. The packaged decoder can
 4. Exercise short blinks and an extended closure. Check blink rate, average blink duration, and existing warning behavior with an observer. Verify calibration suppresses event generation and restarts the eye window. Confirm invalid MAR thresholds are rejected and valid threshold and coverage changes take effect.
 5. Stop the webcam or play the recording through EOF. Open **History → Last summary**, check independent coverages, duration statistics, counts, and the session-wide eye-closure percentage. Start or replay and confirm fresh active totals and retention of the previous completed summary until the next completion.
 
-The deterministic tests cover irregular observation timing, interval clipping, tracking loss, settings and calibration resets, independent landmark geometry, and worker-to-dashboard data. Use the [Stage 5 verification notes](stage-5.md#verification-and-limitations) to distinguish what ran from outstanding hardware tests.
+The deterministic tests cover irregular observation timing, interval clipping, tracking loss, settings and calibration resets, independent landmark geometry, and worker-to-dashboard data. Use the [Stage 5 verification notes](stages/stage-5.md#verification-and-limitations) to distinguish what ran from outstanding hardware tests.
 
 ## Stage 6 acceptance
 
@@ -52,14 +52,14 @@ The deterministic tests cover irregular observation timing, interval clipping, t
 2. Under **Settings → Calibration → Head pose**, choose **Calibrate** and hold still facing forward. Check progress and that successful calibration moves the three angle readings near zero. Cancel a retry, then try one with unstable tracking. Check that the prior baseline remains active. Reset the neutral pose and independently exercise EAR calibration.
 3. Briefly turn left and right, then sustain each turn for more than two seconds where tracking permits. Check the direction labels, recovery, and event counts. Make a small motion and then a pronounced down-and-return nod within 2.5 seconds. Verify only the completed potential nod increases its count. Leave the view during another motion and verify an interrupted movement cannot count.
 4. Check that the projected axes, current pose and chart traces clear or break when tracking is lost. Check that a pose-only setting change leaves the EAR warning path usable and that ordinary orientation and nod events are silent.
-5. Stop and read the pose analytics in **History → Last summary**. Replay a consented or generated local recording with a face and tracking loss. Verify preview, axes, media-time history, the EOF summary, and fresh active counters on Replay. Close the app while streaming to check cleanup. [Stage 6 verification notes](stage-6.md#verification-and-limitations)
+5. Stop and read the pose analytics in **History → Last summary**. Replay a consented or generated local recording with a face and tracking loss. Verify preview, axes, media-time history, the EOF summary, and fresh active counters on Replay. Close the app while streaming to check cleanup. [Stage 6 verification notes](stages/stage-6.md#verification-and-limitations)
 
 ## Stage 7 acceptance
 
 1. Start the webcam while seated and stationary, or select a consented recording. Open **Analytics → Assessment details** and select **Fatigue score** in the chart menu. With defaults, check the warm-up and wait for at least 10 seconds of valid tracking with 70% coverage on every required channel.
-2. Compare the contribution bars and supporting measurements to the [worked examples](stage-7.md#exact-scoring). Move out of view and verify the live score clears and the chart trace breaks. Use a recording or synthetic test to check that valid eye evidence can persist when only mouth or pose tracking is unavailable.
+2. Compare the contribution bars and supporting measurements to the [worked examples](stages/stage-7.md#exact-scoring). Move out of view and verify the live score clears and the chart trace breaks. Use a recording or synthetic test to check that valid eye evidence can persist when only mouth or pose tracking is unavailable.
 3. While stationary and with an observer, check that a prolonged eye closure triggers the established EAR warning during warm-up or partial evidence. For combined notification transitions, use the deterministic tests or a consented recording. If testing combined audio, enable it explicitly, exercise mute and volume, and check that direct EAR audio takes priority.
-4. Change weights or window settings, verify invalid weights are rejected, and confirm the score trace restarts after an accepted edit. Check that either calibration suppresses combined scoring. Stop or finish the clip and inspect mean, maximum, coverage, time by state, and the separate warning counts. Replay to check fresh live state. [Stage 7 limitations](stage-7.md#verification-and-limitations)
+4. Change weights or window settings, verify invalid weights are rejected, and confirm the score trace restarts after an accepted edit. Check that either calibration suppresses combined scoring. Stop or finish the clip and inspect mean, maximum, coverage, time by state, and the separate warning counts. Replay to check fresh live state. [Stage 7 limitations](stages/stage-7.md#verification-and-limitations)
 
 ## Stages 8–10 verification
 
@@ -101,7 +101,7 @@ See the [provider benchmark](vision-provider-comparison.md) for measured inferen
 
 ## Stages 16 and 17 acceptance
 
-The guide and persistence tests use synthetic measurements and isolated temporary data directories. The recorded GUI smoke confirms calibration controls stay in the four-section layout and capture is unavailable during playback. Use the [Stage 17 results](stage-17.md) for the recorded and native checks and the following procedure for physical acceptance.
+The guide and persistence tests use synthetic measurements and isolated temporary data directories. The recorded GUI smoke confirms calibration controls stay in the four-section layout and capture is unavailable during playback. Use the [Stage 17 results](stages/stage-17.md) for the recorded and native checks and the following procedure for physical acceptance.
 
 1. Start a stationary webcam under **Auto** with the modern models installed. Open **Calibrate…** on Dashboard. Confirm the preview keeps moving, instructions and progress update, and warning audio stays quiet while capturing the four measurements. Check the final summary and confirm monitoring resumes.
 2. Recalibrate separately in Settings. Cover the relevant feature or move out of view until the attempt fails. Retry in even light, then repeat using **Skip** and **Cancel calibration**. Verify previous accepted measurements survive. Repeat canceling immediately before capture and while capturing.

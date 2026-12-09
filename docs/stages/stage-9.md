@@ -6,6 +6,6 @@ The runner uses the same observation processing as live monitoring. Synthetic ob
 
 With the development fixture, fixed and personalized thresholds each had 96.6% tracking coverage and 65.3% full-score coverage. Fixed EAR matched one of two planned warnings. Personalized EAR matched both and issued an unmatched warning for the deliberately ambiguous 0.23 EAR segment. Independent yawn, blink, nod and sustained orientation annotations matched in both configurations. The fixed run issued zero combined notifications. The personalized run issued one at 29.9 s, 100 ms before its unmatched direct warning. These are results from synthetic measurements used to check temporal behavior.
 
-The native benchmark processed 320 × 240 and 640 × 480 variants of the same generated image sequence on Apple Silicon. It measures frame work, delivery, preview conversion, face detection, landmark inference, pose estimation, assessment and sampled memory. [Method and results](benchmark-results.md)
+The native benchmark processed 320 × 240 and 640 × 480 variants of the same generated image sequence on Apple Silicon. It measures frame work, delivery, preview conversion, face detection, landmark inference, pose estimation, assessment and sampled memory. [Method and results](../benchmark-results.md)
 
-Human environmental recordings, physical audio and calibration acceptance are pending. [Reproduce evaluation and annotate an authorized recording](evaluation.md)
+Human environmental recordings, physical audio and calibration acceptance are pending. [Reproduce evaluation and annotate an authorized recording](../evaluation.md)

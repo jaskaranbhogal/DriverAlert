@@ -2,7 +2,7 @@
 
 The JavaFX shell keeps live capture, direct EAR alerts and the experimental fatigue assessment in the existing dashboard. Session history, Research and evaluation, and About have dedicated tabs. Navigation keeps one capture worker. Settings remain adjacent to the live preview. Guidance covers first capture, calibration, model setup, camera permission and indicator interpretation. Keyboard-selectable controls expose historical chart samples and event details.
 
-The Apple Silicon packaging script builds a local app image with a JDK 25 runtime, pinned arm64 native libraries, icon and camera purpose string. The compiled application is version `1.0.0-SNAPSHOT`. Download models separately to the per-user application data directory. [Build, install and verify](packaging.md)
+The Apple Silicon packaging script builds a local app image with a JDK 25 runtime, pinned arm64 native libraries, icon and camera purpose string. The compiled application is version `1.0.0-SNAPSHOT`. Download models separately to the per-user application data directory. [Build, install and verify](../packaging.md)
 
 ## Record a demonstration
 
@@ -18,4 +18,4 @@ Use an authorized local clip and remain seated and stationary throughout the liv
 8. Open **Session history**, save the latest session, inspect Timeline and Charts, and choose an event category. Select two saved sessions to compare if time permits.
 9. Export the complete session JSON or printable HTML from the chooser. Open the exported file locally after checking what it contains.
 
-If a calibration does not satisfy coverage or samples, show its actual outcome and retry with adequate light and frame rate. Use the prerecorded fallback when hardware access fails. Show unavailable evidence as displayed rather than scripting values. [Desktop and hardware acceptance](testing.md#stages-810-verification)
+If a calibration does not satisfy coverage or samples, show its actual outcome and retry with adequate light and frame rate. Use the prerecorded fallback when hardware access fails. Show unavailable evidence as displayed rather than scripting values. [Desktop and hardware acceptance](../testing.md#stages-810-verification)

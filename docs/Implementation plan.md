@@ -3,7 +3,7 @@
 **Project:** DriverAlert — Real-Time Driver Drowsiness Detection Using Java and OpenCV  
 **Course:** CSC311 – Advanced Programming  
 **Contributors:** Jaskaran Bhogal and Dev Mondal  
-**Status** · Stages 8–10 add optional session history, evaluation and Apple Silicon packaging. [History](stage-8.md) · [Research](stage-9.md) · [Release preparation](stage-10.md). Earlier implementation details are in [Stage 7](stage-7.md), [Stage 6](stage-6.md), [Stage 5](stage-5.md), and [Stage 4](stage-4.md).
+**Status** · Stages 8–10 add optional session history, evaluation and Apple Silicon packaging. [History](stages/stage-8.md) · [Research](stages/stage-9.md) · [Release preparation](stages/stage-10.md). Earlier implementation details are in [Stage 7](stages/stage-7.md), [Stage 6](stages/stage-6.md), [Stage 5](stages/stage-5.md), and [Stage 4](stages/stage-4.md).
 
 ## 1. Objective and scope
 
@@ -54,7 +54,7 @@ Configure compatible Maven compiler and Surefire plugins and the JavaFX Maven pl
 
 ## 3. Pretrained models
 
-The baseline Haar and LBF models are publicly downloadable. Stages 11 and 12 add a local YuNet/Face Mesh provider and YOLOX-Nano, with pinned installation and checksum verification. [Modern vision](stage-11.md) · [Distraction analysis](stage-12.md)
+The baseline Haar and LBF models are publicly downloadable. Stages 11 and 12 add a local YuNet/Face Mesh provider and YOLOX-Nano, with pinned installation and checksum verification. [Modern vision](stages/stage-11.md) · [Distraction analysis](stages/stage-12.md)
 
 | Model | File | Purpose |
 | --- | --- | --- |
@@ -317,19 +317,19 @@ Example: baseline EAR 0.32 gives close threshold 0.224 and reopen threshold 0.25
 
 ### Stage 5 fatigue indicators
 
-Calculate rolling closed-eye time over valid eye time with interval trimming and independent coverage. Derive MAR from the inner-mouth LBF points and confirm sustained potential yawns through separate hysteresis. Extend the existing blink tracker with duration aggregates and extended closures. Compute event rates on the monitoring worker and publish the results for the dashboard and summary. [Stage 5 algorithms](stage-5.md)
+Calculate rolling closed-eye time over valid eye time with interval trimming and independent coverage. Derive MAR from the inner-mouth LBF points and confirm sustained potential yawns through separate hysteresis. Extend the existing blink tracker with duration aggregates and extended closures. Compute event rates on the monitoring worker and publish the results for the dashboard and summary. [Stage 5 algorithms](stages/stage-5.md)
 
 ### Stage 6 head pose
 
-Reuse the existing six selected facial landmarks for a generic 3D pose solve. Derive relative angles from a robust session-neutral webcam baseline. Track sustained head orientation and completed downward-and-return motion independently on the monitoring worker. Publish quality, orientation, and session aggregates alongside EAR and MAR. [Stage 6 geometry, timing and limitations](stage-6.md)
+Reuse the existing six selected facial landmarks for a generic 3D pose solve. Derive relative angles from a robust session-neutral webcam baseline. Track sustained head orientation and completed downward-and-return motion independently on the monitoring worker. Publish quality, orientation, and session aggregates alongside EAR and MAR. [Stage 6 geometry, timing and limitations](stages/stage-6.md)
 
 ### Stage 7 combined assessment
 
-The worker consumes existing eye, mouth and pose measurements, counts only recent events, and publishes bounded contributions and coverage. A complete score requires every enabled channel. Partial coverage produces an explicit score range. Direct EAR warnings retain priority and combined audio starts disabled. [Stage 7 formulas and controls](stage-7.md)
+The worker consumes existing eye, mouth and pose measurements, counts only recent events, and publishes bounded contributions and coverage. A complete score requires every enabled channel. Partial coverage produces an explicit score range. Direct EAR warnings retain priority and combined audio starts disabled. [Stage 7 formulas and controls](stages/stage-7.md)
 
 ### Stages 11 and 12 advanced vision
 
-Select the face pipeline at session start. Schedule object work at a configurable source-time cadence on the same worker. Route gaze, head orientation and phone observations into the independent distraction engine. Save only analytical measurements, states and events under schema 2. [Implementation and evaluation](stage-12.md)
+Select the face pipeline at session start. Schedule object work at a configurable source-time cadence on the same worker. Route gaze, head orientation and phone observations into the independent distraction engine. Save only analytical measurements, states and events under schema 2. [Implementation and evaluation](stages/stage-12.md)
 
 ## 8. Concurrency and resource management
 
