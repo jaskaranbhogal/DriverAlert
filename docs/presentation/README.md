@@ -10,12 +10,12 @@
 
 Professor Moaath Alrajab requested the following by midnight on December 9:
 
-- [x] Presentation title and abstract (above).
-- [ ] Presentation slides (add final PDF or PPTX here).
-- [ ] Video presentation and application demonstration (add final accessible recording link here).
+- [x] [Presentation title and abstract (Google Docs)](https://docs.google.com/document/d/1fKbajnysOB8dnkjUWihULwpsV5N9VxVjzf8QJMaIo9c/edit?usp=sharing).
+- [x] [Presentation slides (Google Slides)](https://docs.google.com/presentation/d/1_q4R__n4Wdf5HXMgQbJyuDa0mCD38H3DzsXE1xlIqPc/edit?usp=sharing).
+- [x] [Video presentation and application demonstration (YouTube)](https://youtu.be/pmUFbyzfmEA).
 - [x] [GitHub repository](https://github.com/jaskaranbhogal/DriverAlert).
-- [x] Supporting materials: [stage documentation](../README.md), [architecture](../architecture.md), [benchmark results](../stages/stage-17.md) and the Figma prototype linked in the [project README](../../README.md).
-- [ ] Email the completed materials to the professor; verify all links are accessible.
+- [x] Supporting materials: [stage documentation](../README.md), [architecture](../architecture.md), [benchmark results](../stages/stage-17.md) and the [Figma prototype](https://www.figma.com/proto/Low1yeta89qQijn5Wz2W8A/Jaskaran-Bhogal-s-team-library?node-id=3312-43&p=f&t=8ybvNc5RcdW7YLOo-1&scaling=min-zoom&content-scaling=fixed&page-id=0%3A1&starting-point-node-id=3312%3A43&show-proto-sidebar=1).
+- [x] Submit the completed materials to the professor.
 
 No in-class presentation is required.
 
